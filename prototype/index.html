@@ -204,40 +204,40 @@ const JOIN_URL = "https://claude.ai/artifact/RVRwpWfqce8ySAqrGq36Nr#portrait";
 function drawQR(id, size) { const el = document.getElementById(id); if (!el || el.dataset.done || !window.QRCode) return; el.dataset.done = "1"; new QRCode(el, { text: JOIN_URL, width: size, height: size, colorDark: "#1C2130", colorLight: "#FFFFFF", correctLevel: QRCode.CorrectLevel.M }); }
 /* ================= content ================= */
 const QUESTIONS = [
-  { id: "home",    layer: "the mark above the head",
-    text: "Where do you feel most at home?",
-    options: ["In a place", "With certain people", "In a language", "In a taste or a smell", "I'm still looking"] },
-  { id: "rhythm",  layer: "the colour",
-    text: "When does your day really begin?",
-    options: ["Before sunrise", "With the first coffee", "Late in the morning", "Only after dark"] },
-  { id: "move",    layer: "the line beneath",
-    text: "How do you usually move through your city?",
-    options: ["On foot", "By bike", "By tram, bus or train", "By car", "I rarely move around it"] },
-  { id: "keep",    layer: "the small sign at the upper left",
-    text: "What would you never give up, even if it set you apart?",
-    options: ["My humour", "My convictions or faith", "My curiosity", "My roots", "My stubbornness"] },
-  { id: "connect", layer: "the shape behind",
-    text: "When do you feel most connected to other people?",
-    options: ["Sharing a meal", "Making something together", "In silence, side by side", "In a lively discussion", "Laughing about nothing"] },
-  { id: "outside", layer: "the rays on the right",
-    text: "When did you last feel like the outsider?",
-    options: ["This week", "This month", "This year", "Long ago", "I can't remember"] },
-  { id: "lang",    layer: "the dots on the left",
+  { id: "ideas", layer: "the mark that grows from the top of the head",
+    text: "When do you get your best ideas?",
+    options: ["Right before I fall asleep or wake up", "While getting ready", "During my commute", "At work", "After an adult beverage", "I never know when brilliance might strike"] },
+  { id: "home", layer: "the shape behind the head",
+    text: "How do you define \u201chome\u201d?",
+    options: ["Where I live now", "Where I was born", "Wherever my family or friends are", "I'm still looking"] },
+  { id: "age", layer: "the small sign inside the head",
+    text: "Compared to my actual age, I feel:",
+    options: ["younger", "older", "it depends on the day"] },
+  { id: "read", layer: "the colour of the marks",
+    text: "When I have the chance to read, I prefer:",
+    options: ["a novel", "non-fiction", "a newspaper", "a magazine", "does LinkedIn count?"] },
+  { id: "lang", layer: "the dots on the left",
     text: "How many languages pass through your head on an ordinary day?",
-    options: ["One", "Two", "Three", "Four or more"] },
-  { id: "carry",   layer: "the outline of the head",
-    text: "Who or what do you carry with you these days?",
-    options: ["Family", "Students", "A community", "A cause", "Mostly myself, right now"] },
+    options: ["One", "Two", "Three", "Four", "More than four"] },
+  { id: "rules", layer: "the outline of the head",
+    text: "When it comes to rules, I:",
+    options: ["follow them", "bend them", "ignore them"] },
+  { id: "enough", layer: "the line beneath the head",
+    text: "Do you feel that what you currently have in life is \u201cenough\u201d?",
+    options: ["Yes, but I want more", "Yes, and I'm grateful", "No, but it has been", "No, and it never has been"] },
+  { id: "future", layer: "the marks on the right",
+    text: "I believe the future is:",
+    options: ["bright", "grim"] },
 ];
 const PROMPTS = [
-  "Find someone who answered differently from you, but who would never give up the same thing.",
+  "Find someone who answered differently from you on one question, but the same on another.",
   "Find someone you share something with that you would not have expected.",
   "Find the portrait that looks least like yours. Ask about one layer.",
   "Find someone whose answer challenges an assumption you hold.",
   "Find someone whose perspective you would like to understand better.",
   "The code is gone. With your partner: why do you end up in the same group? What could this layer mean?",
 ];
-const COLORS = ["#D49A2A", "#CB5C3E", "#4F9468", "#4D72B8"];
+const COLORS = ["#D49A2A", "#CB5C3E", "#4F9468", "#4D72B8", "#8E5AA8"];
 const NSIGNS = 8;
 
 /* ================= portrait drawing ================= */
@@ -292,7 +292,7 @@ const HX = 60, HY = 56, HR = 24, INK = "#2B2B2E", GREY = "#D3D2CC";
 function portraitSVG(a, map, opt = {}) {
   const r = rng(a.seed || 7), u = ++pid;
   const v = (q) => (a.answers[q] == null ? null : map[q][a.answers[q]]);
-  const top = v(0), col = v(1), ground = v(2), seed = v(3), halo = v(4), rays = v(5), dots = v(6), edge = v(7);
+  const top = v(0), halo = v(1), seed = v(2), col = v(3), dots = v(4), edge = v(5), ground = v(6), rays = v(7);
   const mc = col == null ? "currentColor" : COLORS[col];
   const pen = (w = 1.9, c = mc) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
   const at = (ang, rad) => [HX + rad * Math.cos(ang), HY + rad * Math.sin(ang)];
@@ -300,7 +300,7 @@ function portraitSVG(a, map, opt = {}) {
   s += `<g class="${opt.static ? "" : "hover"}" style="animation-duration:${(3.6 + r() * 2.4).toFixed(2)}s;animation-delay:-${(r() * 4).toFixed(2)}s">`;
 
   // the shape behind: when you feel connected (a soft wash the head rests on)
-  if (halo != null && halo !== 4) {
+  if (halo != null) {
     const wash = `fill="${mc}" opacity=".2"`;
     if (halo === 0) s += `<path d="${smooth(wob(r, HX + 7, HY + 5, 29, 29, 0, Math.PI * 2, .05), true)}" ${wash}/>`;
     if (halo === 1) s += `<path d="${poly(jit(r, [[HX - 30, HY - 27], [HX + 29, HY - 30], [HX + 31, HY + 28], [HX - 28, HY + 30]], 4))}" ${wash} stroke-linejoin="round"/>`;
@@ -314,15 +314,14 @@ function portraitSVG(a, map, opt = {}) {
   if (top === 2) s += `<path d="${smooth(jit(r, [[HX, T + 1], [HX + .5, T - 8], [HX - .5, T - 16], [HX + .3, T - 24]], 1.2))}" ${pen()}/>`;
   if (top === 3) s += `<path d="${smooth(jit(r, [at(-2.0, HR - .5), [HX - 7, T - 13], [HX + 1, T - 18], [HX + 8, T - 12], at(-1.14, HR - .5)], 1.2))}" ${pen()}/>`;
   if (top === 4) s += `<path d="${smooth(jit(r, [at(-2.25, HR - .5), [HX - 13, T - 10], [HX - 5, T - 13], at(-1.62, HR - .5)], 1))}" ${pen()}/><path d="${smooth(jit(r, [at(-1.52, HR - .5), [HX + 5, T - 13], [HX + 13, T - 10], at(-0.89, HR - .5)], 1))}" ${pen()}/>`;
+  if (top === 5) { const pts = []; for (let i = 0; i <= 26; i++) { const t = i / 26, ang = -Math.PI / 2 + t * Math.PI * 3.2, rad = 1 + t * 6.5; pts.push([HX + rad * Math.cos(ang) * (1 - t * .1), T - 12 + rad * Math.sin(ang)]); } pts.unshift([HX, T + 1], [HX + .5, T - 4]); s += `<path d="${smooth(jit(r, pts.reverse(), .5))}" ${pen()}/>`; }
   // the head itself: always grey, its outline says what you carry
   // grey marker circle by Nicky Case, tilted at random so every head looks a little different
   s += `<use href="#nc-head" transform="translate(${HX - 30} ${HY - 30}) rotate(${Math.floor(r() * 360)} 30 30)"/>`;
   const a0 = r() * 6.3, ring = (amp, w, extra = "", from = a0, to = a0 + Math.PI * 2 + .35) => `<path d="${smooth(wob(r, HX, HY, HR, HR, from, to, amp, 34))}" ${pen(w, INK)} ${extra}/>`;
   if (edge === 0) s += ring(.035, 1.8);
-  if (edge === 1) s += ring(.035, 1.5) + ring(.05, 1.1);
-  if (edge === 2) s += ring(.035, 1.9, `stroke-dasharray="4.5 3.5"`);
-  if (edge === 3) s += ring(.03, 3.6);
-  if (edge === 4) s += ring(.035, 1.8, "", a0, a0 + Math.PI * 1.55);
+  if (edge === 1) s += ring(.035, 1.9, `stroke-dasharray="4.5 3.5"`);
+  if (edge === 2) s += ring(.035, 1.8, "", a0, a0 + Math.PI * 1.55);
   // the face: eyes that blink and look around, a line for a mouth
   // face by Nicky Case: open eyes and a blink frame that take turns
   const blink = (2.6 + r() * 3).toFixed(2), bd = `animation-duration:${blink}s;animation-delay:-${(r() * 3).toFixed(2)}s`;
@@ -334,10 +333,9 @@ function portraitSVG(a, map, opt = {}) {
   if (seed === 0) s += `<path d="${smooth(wob(r, sx, sy, 2.8, 2.8, 0, Math.PI * 2.1, .1, 12))}" ${pen(1.5)}/>`;
   if (seed === 1) s += `<path d="${poly(jit(r, [[sx, sy - 3.5], [sx + 3.5, sy + 2.8], [sx - 3.5, sy + 2.8]], .8))}" fill="${mc}"/>`;
   if (seed === 2) s += `<path d="${poly(jit(r, [[sx - 3, sy - 3], [sx + 3, sy - 3], [sx + 3, sy + 3], [sx - 3, sy + 3]], .8))}" ${pen(1.5)}/>`;
-  if (seed === 3) s += `<path d="${poly(jit(r, [[sx, sy - 4], [sx + 3.2, sy], [sx, sy + 4], [sx - 3.2, sy]], .7))}" fill="${mc}"/>`;
-  if (seed === 4) s += `<path d="${smooth(jit(r, [[sx - 3, sy + 3], [sx, sy], [sx + 3, sy - 3]], .7))}" ${pen(1.7)}/>`;
-  // rays from the right edge: how recently you felt the outsider
-  if (rays != null) { const n = [4, 3, 2, 1, 0][rays]; for (let i = 0; i < n; i++) { const g = n === 1 ? 0 : -.62 + i * 1.24 / (n - 1); s += `<path d="${smooth(jit(r, [at(g, HR + 1), at(g + .03, HR + 6), at(g, HR + 11)], 1))}" ${pen(1.9)}/>`; } }
+  // marks on the right edge: how you see the future
+  if (rays === 1) s += `<path d="${smooth(wob(r, HX, HY, HR + 5, HR + 5, -.45, .45, .02, 8))}" ${pen(1.9)}/><path d="${smooth(wob(r, HX, HY, HR + 9, HR + 9, -.3, .3, .02, 6))}" ${pen(1.9)}/>`;
+  if (rays === 0) { const n = 3; for (let i = 0; i < n; i++) { const g = n === 1 ? 0 : -.62 + i * 1.24 / (n - 1); s += `<path d="${smooth(jit(r, [at(g, HR + 1), at(g + .03, HR + 6), at(g, HR + 11)], 1))}" ${pen(1.9)}/>`; } }
   // dots sitting on the left edge: languages in your head
   if (dots != null) { const n = dots + 1; for (let i = 0; i < n; i++) { const g = Math.PI + (i - (n - 1) / 2) * .36; const [x, y] = at(g, HR); s += `<path d="${smooth(wob(r, x, y, 2.9, 2.9, 0, Math.PI * 2, .1, 10), true)}" fill="${mc}"/>`; } }
   // a line cradling the head from below: how you move through the city
@@ -381,8 +379,8 @@ function validPortrait(d) {
   return ok ? { answers: d.answers.slice(), name } : null;
 }
 
-try { const d = JSON.parse(localStorage.getItem("lou-draft") || "null"); if (d && Array.isArray(d.answers) && d.answers.length === QUESTIONS.length) { S.answers = d.answers; S.name = typeof d.name === "string" ? d.name : ""; S.sent = !!d.sent; } } catch (e) {}
-function saveDraft() { try { localStorage.setItem("lou-draft", JSON.stringify({ answers: S.answers, name: S.name, sent: S.sent })); } catch (e) {} }
+try { const d = JSON.parse(localStorage.getItem("lou-draft-v5") || "null"); if (d && Array.isArray(d.answers) && d.answers.length === QUESTIONS.length && d.answers.every((x, i) => x == null || (Number.isInteger(x) && x >= 0 && x < QUESTIONS[i].options.length))) { S.answers = d.answers; S.name = typeof d.name === "string" ? d.name : ""; S.sent = !!d.sent; } } catch (e) {}
+function saveDraft() { try { localStorage.setItem("lou-draft-v5", JSON.stringify({ answers: S.answers, name: S.name, sent: S.sent })); } catch (e) {} }
 
 /* ================= routing ================= */
 function route() {
@@ -640,9 +638,9 @@ function renderBanner(th) {
 function renderKey() {
   const k = document.getElementById("keyPanel");
   if (!S.key || S.lifted) { k.hidden = true; return; }
-  const base = QUESTIONS.map((_, i) => (i === 7 ? 0 : null));
+  const base = QUESTIONS.map((_, i) => (i === 5 ? 0 : null));
   k.innerHTML = `<h3>How to read a portrait</h3>` + QUESTIONS.map((q, qi) => `<div class="key-row"><b>${esc(q.layer[0].toUpperCase() + q.layer.slice(1))}</b><span class="q">${esc(q.text)}</span><div class="minis">` +
-    q.options.map((o, oi) => { const a = base.slice(); a[qi] = oi; return `<figure>${portraitSVG({ answers: a, sign: null }, identity, { static: true, label: o })}<figcaption>${esc(o)}</figcaption></figure>`; }).join("") +
+    q.options.map((o, oi) => { const a = base.slice(); a[qi] = oi; if (qi === 3) { a[0] = 2; a[4] = 2; } return `<figure>${portraitSVG({ answers: a, sign: null }, identity, { static: true, label: o })}<figcaption>${esc(o)}</figcaption></figure>`; }).join("") +
     `</div></div>`).join("") + `<div class="key-row"><b>The name along the edge</b><span class="q">Chosen by each person: a first name or a nickname.</span></div>`;
   k.hidden = false;
 }
