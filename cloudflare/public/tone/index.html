@@ -78,11 +78,12 @@ input[type=range] { width: 100%; }
 
   <div class="meter" id="meter">–<small>not started</small></div>
   <div class="row"><button id="calib">Phones are together now</button><button id="uncalib">Forget</button></div>
+  <p class="muted" id="shareInfo">Sharing with the other phones: connecting…</p>
   <p class="muted" id="calibInfo">Hold the two phones side by side while the other one beeps, then tap “Phones are together now”. From then on, the meter compares the loudness with that moment.</p>
 
   <div class="card">
     <h2>What the microphone hears</h2>
-    <p class="muted">The line shows every sound from 0 to 22,000 Hz. The small marks at the bottom are the group tones; the tall mark is the tone this phone looks for. When another phone sends, a peak should appear above its mark.</p>
+    <p class="muted">The line shows every sound from 0 to 22,000 Hz. The small marks at the bottom are the group tones; the tall mark is the tone this phone looks for. When another phone sends, a peak should appear above its mark. In the grid, a * means the number comes from the other phone: it hears you better than you hear it.</p>
     <canvas id="spec" width="1040" height="280"></canvas>
     <p class="muted">Loudest sound right now: <b id="peakHz">–</b></p>
     <div class="grid" id="grid"></div>
@@ -282,53 +283,66 @@ function drawSpectrum() {
     cx2.fillRect(x - 1, H - (mine ? 18 : 8), 2, mine ? 18 : 8);
   }
 }
+// Phones share what they hear through the site. For each group mate the strongest of the two directions counts
+// ("how well I hear you" or "how well you hear me"), so a phone with a weak speaker is still found.
+const heard = {}; let ws = null, lastSend = 0, mine = {};
+function connect() {
+  if (!/^https?:/.test(location.protocol)) { $("shareInfo").textContent = "Sharing is off (page opened as a file)."; return; }
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=tone");
+  ws.onopen = () => $("shareInfo").textContent = "Sharing with the other phones: connected.";
+  ws.onclose = () => { $("shareInfo").textContent = "Sharing: reconnecting…"; setTimeout(connect, 1500); };
+  ws.onmessage = (ev) => { try { const d = JSON.parse(ev.data); if (d.t === "hear" && d.band === band.value) heard[d.from] = { lv: d.lv, at: performance.now() }; } catch (e) {} };
+}
 function loop() {
   if (!analyser) return;
   analyser.getFloatFrequencyData(data);
-  const { g, m } = me(); let best = 0, bestLevel = -140;
+  const { g, m } = me(), myKey = g + "-" + m; let best = 0;
+  mine = {};
   for (let gg = 0; gg < GROUPS; gg++) for (let mm = 0; mm < MEMBERS; mm++) {
-    const el = document.getElementById(`c${gg}-${mm}`);
+    const el = document.getElementById(`c${gg}-${mm}`), k = gg + "-" + mm;
     if (gg === g && mm === m) { el.textContent = "you"; continue; }
-    const s = snrAt(freqOf(gg, mm));
-    el.textContent = s.toFixed(0);
-    el.style.background = s > 25 ? "var(--hot)" : s > 15 ? "var(--warm)" : "";
-    el.style.color = s > 15 ? "#fff" : "";
-    if (gg === g) { best = Math.max(best, s); if (s > 12) bestLevel = Math.max(bestLevel, levelAt(freqOf(gg, mm))); }
+    const s = snrAt(freqOf(gg, mm)); mine[k] = Math.round(s);
+    const other = heard[k] && performance.now() - heard[k].at < 1500 ? (heard[k].lv[myKey] || 0) : 0;
+    const link = gg === g ? Math.max(s, other) : s;
+    el.textContent = gg === g && other > s ? `${link.toFixed(0)}*` : link.toFixed(0);
+    el.style.background = link > 25 ? "var(--hot)" : link > 15 ? "var(--warm)" : "";
+    el.style.color = link > 15 ? "#fff" : "";
+    if (gg === g) best = Math.max(best, link);
   }
+  if (ws && ws.readyState === 1 && performance.now() - lastSend > 200) { ws.send(JSON.stringify({ t: "hear", band: band.value, from: myKey, lv: mine })); lastSend = performance.now(); }
   // loudest sound above 1 kHz, to see whether a tone arrives at all
   const binHz = ctx.sampleRate / analyser.fftSize; let pk = -Infinity, pi = 0;
   for (let i = Math.round(1000 / binHz); i < data.length; i++) if (data[i] > pk) { pk = data[i]; pi = i; }
   $("peakHz").textContent = Number.isFinite(pk) ? `${hz(pi * binHz)} (${pk.toFixed(0)} dB)` : "–";
-  // keep the strongest value of the last second, so the beeps do not flicker
-  hold.push([best, bestLevel]); if (hold.length > 60) hold.shift();
-  const held = Math.max(...hold.map(h => h[0])), heldLevel = Math.max(...hold.map(h => h[1]));
+  // keep the strongest value of the last 1.5 seconds, so the beeps do not flicker
+  hold.push(best); if (hold.length > 90) hold.shift();
+  const held = Math.max(...hold);
   smooth = smooth * 0.93 + held * 0.07;
-  level = level * 0.93 + heldLevel * 0.07;
   const mt = $("meter");
-  let label, col, note;
+  let note;
   if (ref != null) {
-    // judged against the calibrated "together" loudness
-    const d = ref - level;
-    const lim = [6, 14, 22].map((v, i) => v + (stage > i ? 2 : stage < i ? -2 : 0));
+    // judged against the calibrated "together" moment
+    const d = ref - smooth;
+    const lim = [6, 14, 22].map((v, i) => v + (stage > i ? 3 : stage < i ? -3 : 0));
     stage = held < 12 ? 3 : d < lim[0] ? 0 : d < lim[1] ? 1 : d < lim[2] ? 2 : 3;
-    [label, col] = STAGES[stage];
-    note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB softer than together`;
+    note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB weaker than together`;
   } else {
     stage = smooth > 40 ? 0 : smooth > 28 ? 1 : smooth > 16 ? 2 : 3;
-    [label, col] = STAGES[stage];
     note = `${smooth.toFixed(0)} dB above the noise · not calibrated`;
   }
+  const [label, col] = STAGES[stage];
   mt.innerHTML = `${label}<small>${note}</small>`;
   mt.style.background = col;
   drawSpectrum();
   raf = requestAnimationFrame(loop);
 }
 function showCalib() { $("calibInfo").textContent = ref == null ? "Not calibrated. Hold the two phones side by side while the other one beeps, then tap “Phones are together now”." : `Calibrated for these tones: together = ${ref.toFixed(0)} dB.`; }
-$("calib").onclick = () => { if (!analyser || level < -130) { $("calibInfo").textContent = "Start listening first, with the other phone beeping nearby."; return; } ref = level; try { localStorage.setItem(refKey(), ref); } catch (e) {} showCalib(); };
+$("calib").onclick = () => { if (!analyser || smooth < 12) { $("calibInfo").textContent = "Start listening first, with the other phone beeping nearby."; return; } ref = smooth; try { localStorage.setItem(refKey(), ref); } catch (e) {} showCalib(); };
 $("uncalib").onclick = () => { ref = null; try { localStorage.removeItem(refKey()); } catch (e) {} showCalib(); };
 band.addEventListener("change", () => { try { const v = localStorage.getItem(refKey()); ref = v ? +v : null; } catch (e) { ref = null; } showCalib(); });
 info();
 showCalib();
+connect();
 </script>
 </body>
 </html>
