@@ -27,6 +27,14 @@ button { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line);
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 button:disabled { opacity: .5; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+.bubble-wrap { height: 230px; display: grid; place-items: center; }
+.bubble { --c: #8FB2D4; width: 170px; aspect-ratio: 1; background: var(--c); transition: background-color 1.4s ease, transform 1.4s ease;
+  border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; animation: blob 7s ease-in-out infinite, float 4.6s ease-in-out infinite; position: relative;
+  box-shadow: inset -14px -18px 40px rgba(0,0,0,.12), inset 16px 18px 36px rgba(255,255,255,.45); }
+.bubble::after { content: ""; position: absolute; width: 26%; height: 18%; left: 22%; top: 18%; border-radius: 50%; background: rgba(255,255,255,.55); filter: blur(2px); }
+@keyframes blob { 0%,100% { border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; } 33% { border-radius: 55% 45% 48% 52% / 45% 55% 47% 53%; } 66% { border-radius: 45% 55% 52% 48% / 55% 48% 52% 45%; } }
+@keyframes float { 0%,100% { translate: 0 0; } 50% { translate: 0 -10px; } }
+@media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
 .meter { height: 110px; border-radius: 14px; display: grid; place-items: center; font-size: 34px; font-weight: 800; color: #fff; background: var(--cold); transition: background .4s; text-align: center; }
 .meter small { display: block; font-size: 14px; font-weight: 500; opacity: .9; }
 .grid { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -58,7 +66,7 @@ input[type=range] { width: 100%; }
       <label>Tones <select id="band">
         <option value="2000">Audible (2–5 kHz)</option>
         <option value="14000">High (14–17 kHz)</option>
-        <option value="17000" selected>Very high (17–20 kHz)</option>
+        <option value="18000" selected>Very high (18–20 kHz)</option>
       </select></label>
     </div>
     <div class="row">
@@ -76,7 +84,8 @@ input[type=range] { width: 100%; }
     <div class="warn" id="status">Choose the settings, then tap Start.</div>
   </div>
 
-  <div class="meter" id="meter">–<small>not started</small></div>
+  <div class="bubble-wrap" aria-hidden="true"><div class="bubble" id="bubble"></div></div>
+  <p class="muted" id="meter" style="text-align:center">not started</p>
   <div class="row"><button id="calib">Phones are together now</button><button id="uncalib">Forget</button></div>
   <p class="muted" id="shareInfo">Sharing with the other phones: connecting…</p>
   <p class="muted" id="calibInfo">Hold the two phones side by side while the other one beeps, then tap “Phones are together now”. From then on, the meter compares the loudness with that moment.</p>
@@ -104,13 +113,15 @@ input[type=range] { width: 100%; }
 <script>
 // Tone plan: 6 groups x 4 people. Group g, person m gets its own frequency,
 // so a phone never listens for its own tone, even inside its group.
-const GROUPS = 6, MEMBERS = 4, GROUP_STEP = 500, MEMBER_STEP = 110;
+const GROUPS = 6, MEMBERS = 4;
+// the very high band is narrower, so its tones sit closer together
+const steps = () => +band.value >= 18000 ? [340, 80] : [500, 110];
 const $ = (id) => document.getElementById(id);
 const gSel = $("group"), mSel = $("member"), band = $("band"), mode = $("mode");
 for (let g = 0; g < GROUPS; g++) gSel.add(new Option("Group " + (g + 1), g));
 for (let m = 0; m < MEMBERS; m++) mSel.add(new Option("Person " + (m + 1), m));
 try { gSel.value = localStorage.getItem("tt-g") || 0; mSel.value = localStorage.getItem("tt-m") || 0; } catch (e) {}
-const freqOf = (g, m) => +band.value + g * GROUP_STEP + m * MEMBER_STEP;
+const freqOf = (g, m) => +band.value + g * steps()[0] + m * steps()[1];
 const me = () => ({ g: +gSel.value, m: +mSel.value });
 
 let micInfo = "";
@@ -217,19 +228,20 @@ function stop() {
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   cancelAnimationFrame(raf);
   $("start").disabled = false; $("stop").disabled = true; $("status").textContent = "Stopped.";
-  $("meter").innerHTML = "–<small>not started</small>"; $("meter").style.background = "";
+  $("meter").textContent = "not started"; $("bubble").style.background = ""; $("bubble").style.transform = "";
 }
 // the tone beeps: 0.35 s on, 0.25 s off, scheduled ahead so it keeps going
 let pulseTimer = 0;
 function pulse() {
   clearInterval(pulseTimer);
   const vol = () => (+$("vol").value / 100) * 0.9;
+  if (+band.value >= 18000) { gain.gain.setTargetAtTime(vol(), ctx.currentTime, 0.6); $("vol").oninput = () => gain && gain.gain.setTargetAtTime(vol(), ctx.currentTime, 0.3); return; }
   let t = ctx.currentTime + 0.05;
   const plan = () => {
     if (!gain) return;
     while (t < ctx.currentTime + 1.2) {
-      gain.gain.setTargetAtTime(vol(), t, 0.01);
-      gain.gain.setTargetAtTime(0, t + 0.35, 0.01);
+      gain.gain.setTargetAtTime(vol(), t, 0.05);
+      gain.gain.setTargetAtTime(0, t + 0.35, 0.05);
       t += 0.6;
     }
   };
@@ -257,6 +269,16 @@ function levelAt(f) {
   return peak;
 }
 const hold = [];
+let warmth = 0;
+// cold blue, soft beige, warm orange, hot red
+const WARM = [[0, [143, 178, 212]], [0.45, [214, 204, 184]], [0.75, [232, 166, 78]], [1, [212, 85, 63]]];
+function warmColor(t) {
+  for (let i = 1; i < WARM.length; i++) if (t <= WARM[i][0]) {
+    const [t0, a] = WARM[i - 1], [t1, b] = WARM[i], k = (t - t0) / (t1 - t0);
+    return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(",")})`;
+  }
+  return "rgb(212,85,63)";
+}
 const STAGES = [["Hot!", "var(--hot)"], ["Warm", "var(--warm)"], ["Lukewarm", "#B9A36A"], ["Cold", "var(--cold)"]];
 let stage = 3;
 // calibration: hold two phones together and tap "Phones are together"; distance is then judged against that loudness
@@ -291,7 +313,8 @@ function connect() {
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?room=tone");
   ws.onopen = () => $("shareInfo").textContent = "Sharing with the other phones: connected.";
   ws.onclose = () => { $("shareInfo").textContent = "Sharing: reconnecting…"; setTimeout(connect, 1500); };
-  ws.onmessage = (ev) => { try { const d = JSON.parse(ev.data); if (d.t === "hear" && d.band === band.value) heard[d.from] = { lv: d.lv, at: performance.now() }; } catch (e) {} };
+  ws.onmessage = (ev) => { try { const d = JSON.parse(ev.data); if (d.t === "hear" && d.band === band.value) heard[d.from] = { lv: d.lv, at: performance.now() };
+    if (d.t === "ref" && d.band === band.value) { ref = d.ref; try { ref == null ? localStorage.removeItem(refKey()) : localStorage.setItem(refKey(), ref); } catch (e) {} showCalib(); } } catch (e) {} };
 }
 function loop() {
   if (!analyser) return;
@@ -318,27 +341,22 @@ function loop() {
   hold.push(best); if (hold.length > 90) hold.shift();
   const held = Math.max(...hold);
   smooth = smooth * 0.93 + held * 0.07;
-  const mt = $("meter");
-  let note;
-  if (ref != null) {
-    // judged against the calibrated "together" moment
-    const d = ref - smooth;
-    const lim = [6, 14, 22].map((v, i) => v + (stage > i ? 3 : stage < i ? -3 : 0));
-    stage = held < 12 ? 3 : d < lim[0] ? 0 : d < lim[1] ? 1 : d < lim[2] ? 2 : 3;
-    note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB weaker than together`;
-  } else {
-    stage = smooth > 40 ? 0 : smooth > 28 ? 1 : smooth > 16 ? 2 : 3;
-    note = `${smooth.toFixed(0)} dB above the noise · not calibrated`;
-  }
-  const [label, col] = STAGES[stage];
-  mt.innerHTML = `${label}<small>${note}</small>`;
-  mt.style.background = col;
+  // warmth from 0 (cold) to 1 (together), shown as the colour and size of the bubble
+  let w, note;
+  if (ref != null) { const d = ref - smooth; w = held < 12 ? 0 : 1 - d / 26; note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB weaker than together`; }
+  else { w = (smooth - 12) / 30; note = `${smooth.toFixed(0)} dB above the noise · not calibrated`; }
+  warmth = warmth * 0.9 + Math.max(0, Math.min(1, w)) * 0.1;
+  const bb = $("bubble");
+  bb.style.background = warmColor(warmth);
+  bb.style.transform = `scale(${(0.78 + warmth * 0.32).toFixed(3)})`;
+  $("meter").textContent = `${Math.round(warmth * 100)}% warm · ${note}`;
   drawSpectrum();
   raf = requestAnimationFrame(loop);
 }
-function showCalib() { $("calibInfo").textContent = ref == null ? "Not calibrated. Hold the two phones side by side while the other one beeps, then tap “Phones are together now”." : `Calibrated for these tones: together = ${ref.toFixed(0)} dB.`; }
-$("calib").onclick = () => { if (!analyser || smooth < 12) { $("calibInfo").textContent = "Start listening first, with the other phone beeping nearby."; return; } ref = smooth; try { localStorage.setItem(refKey(), ref); } catch (e) {} showCalib(); };
-$("uncalib").onclick = () => { ref = null; try { localStorage.removeItem(refKey()); } catch (e) {} showCalib(); };
+function showCalib() { $("calibInfo").textContent = ref == null ? "Not calibrated. Hold the two phones side by side while the other one beeps, then tap “Phones are together now”." : `Calibrated for these tones: together = ${ref.toFixed(0)} dB. The same calibration goes to all connected phones.`; }
+$("calib").onclick = () => { if (!analyser || smooth < 12) { $("calibInfo").textContent = "Start listening first, with the other phone beeping nearby."; return; } ref = smooth; try { localStorage.setItem(refKey(), ref); } catch (e) {} showCalib(); shareRef(); };
+function shareRef() { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t: "ref", band: band.value, ref })); }
+$("uncalib").onclick = () => { ref = null; try { localStorage.removeItem(refKey()); } catch (e) {} showCalib(); shareRef(); };
 band.addEventListener("change", () => { try { const v = localStorage.getItem(refKey()); ref = v ? +v : null; } catch (e) { ref = null; } showCalib(); });
 info();
 showCalib();
