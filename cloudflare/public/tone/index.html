@@ -77,6 +77,8 @@ input[type=range] { width: 100%; }
   </div>
 
   <div class="meter" id="meter">–<small>not started</small></div>
+  <div class="row"><button id="calib">Phones are together now</button><button id="uncalib">Forget</button></div>
+  <p class="muted" id="calibInfo">Hold the two phones side by side while the other one beeps, then tap “Phones are together now”. From then on, the meter compares the loudness with that moment.</p>
 
   <div class="card">
     <h2>What the microphone hears</h2>
@@ -156,9 +158,16 @@ $("sweep").onclick = async () => {
 // Test 2
 // Safari on iPhone changes its sound settings once the microphone opens. Open the microphone first,
 // then make a fresh sound engine at the microphone's own sample rate, so tones are measured at the right pitch.
+function startSendOnly() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!ctx || ctx.state === "closed") ctx = new AC();
+  ctx.resume();
+  build("send");
+}
 async function start() {
   try {
     const md = mode.value; let rate = 0;
+    if (md === "send") { startSendOnly(); return; }
     if (md !== "send") {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       const st = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
@@ -238,7 +247,17 @@ function snrAt(f) {
   return Math.max(0, peak - side[Math.floor(side.length / 2)]);
 }
 
+// how loud a tone arrives, in dB (only when it clearly stands out from the noise)
+function levelAt(f) {
+  const b = Math.round(f / (ctx.sampleRate / analyser.fftSize));
+  let peak = -Infinity; for (let i = b - 2; i <= b + 2; i++) if (Number.isFinite(data[i])) peak = Math.max(peak, data[i]);
+  return peak;
+}
 const hold = [];
+// calibration: hold two phones together and tap "Phones are together"; distance is then judged against that loudness
+let ref = null, level = -140;
+const refKey = () => "tt-ref-" + band.value;
+try { const v = localStorage.getItem(refKey()); ref = v ? +v : null; } catch (e) {}
 const cv = $("spec"), cx2 = cv.getContext("2d");
 function drawSpectrum() {
   const W = cv.width, H = cv.height, nyq = ctx.sampleRate / 2, n = data.length;
@@ -262,7 +281,7 @@ function drawSpectrum() {
 function loop() {
   if (!analyser) return;
   analyser.getFloatFrequencyData(data);
-  const { g, m } = me(); let best = 0;
+  const { g, m } = me(); let best = 0, bestLevel = -140;
   for (let gg = 0; gg < GROUPS; gg++) for (let mm = 0; mm < MEMBERS; mm++) {
     const el = document.getElementById(`c${gg}-${mm}`);
     if (gg === g && mm === m) { el.textContent = "you"; continue; }
@@ -270,23 +289,39 @@ function loop() {
     el.textContent = s.toFixed(0);
     el.style.background = s > 25 ? "var(--hot)" : s > 15 ? "var(--warm)" : "";
     el.style.color = s > 15 ? "#fff" : "";
-    if (gg === g) best = Math.max(best, s);
+    if (gg === g) { best = Math.max(best, s); if (s > 12) bestLevel = Math.max(bestLevel, levelAt(freqOf(gg, mm))); }
   }
   // loudest sound above 1 kHz, to see whether a tone arrives at all
   const binHz = ctx.sampleRate / analyser.fftSize; let pk = -Infinity, pi = 0;
   for (let i = Math.round(1000 / binHz); i < data.length; i++) if (data[i] > pk) { pk = data[i]; pi = i; }
   $("peakHz").textContent = Number.isFinite(pk) ? `${hz(pi * binHz)} (${pk.toFixed(0)} dB)` : "–";
-  hold.push(best); if (hold.length > 60) hold.shift();
-  const held = Math.max(...hold);
+  // keep the strongest value of the last second, so the beeps do not flicker
+  hold.push([best, bestLevel]); if (hold.length > 60) hold.shift();
+  const held = Math.max(...hold.map(h => h[0])), heldLevel = Math.max(...hold.map(h => h[1]));
   smooth = smooth * 0.85 + held * 0.15;
+  level = level * 0.85 + heldLevel * 0.15;
   const mt = $("meter");
-  const [label, col] = smooth > 25 ? ["Hot!", "var(--hot)"] : smooth > 15 ? ["Warm", "var(--warm)"] : smooth > 8 ? ["Warmer", "#B9A36A"] : ["Cold", "var(--cold)"];
-  mt.innerHTML = `${label}<small>${smooth.toFixed(0)} dB above the noise</small>`;
+  let label, col, note;
+  if (ref != null) {
+    // judged against the calibrated "together" loudness
+    const d = ref - level;
+    [label, col] = held < 12 ? ["Cold", "var(--cold)"] : d < 6 ? ["Hot!", "var(--hot)"] : d < 14 ? ["Warm", "var(--warm)"] : d < 22 ? ["Warmer", "#B9A36A"] : ["Cold", "var(--cold)"];
+    note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB softer than together`;
+  } else {
+    [label, col] = smooth > 40 ? ["Hot!", "var(--hot)"] : smooth > 28 ? ["Warm", "var(--warm)"] : smooth > 16 ? ["Warmer", "#B9A36A"] : ["Cold", "var(--cold)"];
+    note = `${smooth.toFixed(0)} dB above the noise · not calibrated`;
+  }
+  mt.innerHTML = `${label}<small>${note}</small>`;
   mt.style.background = col;
   drawSpectrum();
   raf = requestAnimationFrame(loop);
 }
+function showCalib() { $("calibInfo").textContent = ref == null ? "Not calibrated. Hold the two phones side by side while the other one beeps, then tap “Phones are together now”." : `Calibrated for these tones: together = ${ref.toFixed(0)} dB.`; }
+$("calib").onclick = () => { if (!analyser || level < -130) { $("calibInfo").textContent = "Start listening first, with the other phone beeping nearby."; return; } ref = level; try { localStorage.setItem(refKey(), ref); } catch (e) {} showCalib(); };
+$("uncalib").onclick = () => { ref = null; try { localStorage.removeItem(refKey()); } catch (e) {} showCalib(); };
+band.addEventListener("change", () => { try { const v = localStorage.getItem(refKey()); ref = v ? +v : null; } catch (e) { ref = null; } showCalib(); });
 info();
+showCalib();
 </script>
 </body>
 </html>
