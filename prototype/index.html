@@ -125,6 +125,10 @@ a.btn { color: var(--fg); }
 .key-row b { font-size: 14px; }
 .key-row .q { font-size: 13px; color: var(--muted); }
 .key-row .minis { display: flex; flex-wrap: wrap; gap: 6px; }
+.kf { border: 1px solid transparent; background: none; padding: 4px 2px; border-radius: 10px; color: inherit; }
+.kf:hover { border-color: var(--line); }
+.kf[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.key-tip { margin: -6px 0 0; font-size: 13px; color: var(--muted); }
 .key-row figure { margin: 0; width: 70px; display: grid; justify-items: center; gap: 2px; }
 .key-row figure svg { width: 66px; height: auto; }
 .key-row figcaption { font-size: 11px; line-height: 1.2; text-align: center; color: var(--muted); }
@@ -212,7 +216,7 @@ const QUESTIONS = [
   { id: "ideas", layer: "the small white signs in the face",
     text: "When do you get your best ideas?",
     options: ["Right before I fall asleep or wake up", "While getting ready", "During my commute", "At work", "After an adult beverage", "I never know when brilliance might strike"] },
-  { id: "home", layer: "the shapes on the right of the head",
+  { id: "home", layer: "the loops on the right of the head",
     text: "How do you define \u201chome\u201d?",
     options: ["Where I live now", "Where I was born", "Wherever my family or friends are", "I'm still looking"] },
   { id: "age", layer: "the strokes at the lower right",
@@ -227,7 +231,7 @@ const QUESTIONS = [
   { id: "rules", layer: "the stroke on the head",
     text: "When it comes to rules, I:",
     options: ["follow them", "bend them", "ignore them"] },
-  { id: "enough", layer: "the colour inside the shapes on the right",
+  { id: "enough", layer: "the coloured strokes inside the loops",
     text: "Do you feel that what you currently have in life is \u201cenough\u201d?",
     options: ["Yes, but I want more", "Yes, and I'm grateful", "No, but it has been", "No, and it never has been"] },
   { id: "future", layer: "the dot at the end of the strokes",
@@ -294,7 +298,7 @@ function wob(r, cx, cy, rx, ry, a0, a1, amp, n = 28) {
 function jit(r, pts, amp) { return pts.map(p => [p[0] + (r() - .5) * amp, p[1] + (r() - .5) * amp]); }
 function poly(pts) { return "M" + pts.map(p => fx(p[0]) + " " + fx(p[1])).join(" L") + "Z"; }
 
-const HX = 60, HY = 56, HR = 24;
+const HX = 60, HY = 56, HR = 24, R_CARD = 82 / 100;
 /* Marks drawn by hand in Illustrator (legend file), stored once as shapes and reused by every portrait. */
 function buildLegendDefs() {
   const L = LEGEND, P = (id, d) => `<path id="${id}" d="${d}"/>`;
@@ -360,7 +364,7 @@ const identity = QUESTIONS.map(q => q.options.map((_, i) => i));
 const S = {
   answers: Array(QUESTIONS.length).fill(null), name: "", step: 0, sent: false,
   live: new Map(), showEx: true, mode: "together", sortQ: 0, selected: null,
-  lifted: false, map: identity, prompt: -1, key: false, dbState: "connecting", free: new Map(), order: new Map(),
+  lifted: false, map: identity, prompt: -1, key: false, dbState: "connecting", order: new Map(), slots: [], filter: null,
 };
 let db = null, user = null, uid = null, isOwner = false;
 
@@ -494,8 +498,8 @@ const cards = new Map(); let toolbarBuilt = false, labels = [];
 function buildToolbar() {
   if (toolbarBuilt) { updateToolbar(); return; }
   toolbarBuilt = true;
-  document.getElementById("bTogether").onclick = () => { S.mode = "together"; S.selected = null; updateToolbar(); renderScreen(); };
-  document.getElementById("bShuffle").onclick = () => { S.mode = "together"; S.selected = null; S.free.clear(); S.order = new Map([...cards.keys()].map(k => [k, Math.random()])); updateToolbar(); renderScreen(); };
+  document.getElementById("bTogether").onclick = () => { S.mode = "together"; S.selected = null; S.filter = null; updateToolbar(); renderScreen(); };
+  document.getElementById("bShuffle").onclick = () => { S.mode = "together"; S.selected = null; S.filter = null; S.order = new Map([...cards.keys()].map(k => [k, Math.random()])); updateToolbar(); renderScreen(); };
   document.getElementById("sortSel").onchange = (ev) => { S.mode = "sort"; S.sortQ = +ev.target.value; S.selected = null; updateToolbar(); renderScreen(); };
   document.getElementById("bPrompt").onclick = () => { S.prompt = (S.prompt + 1) % PROMPTS.length; renderBanner(); };
   document.getElementById("bLift").onclick = () => {
@@ -553,7 +557,7 @@ function renderScreen() {
     let el = cards.get(p.key);
     if (!el) {
       el = document.createElement("button"); el.className = "card"; el.dataset.key = p.key;
-      el.onclick = () => { if (el._dragged) { el._dragged = false; return; } S.selected = S.selected === p.key ? null : p.key; drawThreads(); };
+      el.onclick = () => { if (el._dragged) { el._dragged = false; return; } S.selected = S.selected === p.key ? null : p.key; S.filter = null; renderKeyState(); drawThreads(); };
       el.onpointerdown = (ev) => {
         const st = stage.getBoundingClientRect(), p0 = el._pos; if (!p0) return;
         const sx = ev.clientX, sy = ev.clientY; let moving = false;
@@ -568,7 +572,13 @@ function renderScreen() {
           el.classList.remove("dragging");
           if (!moving) return;
           const nx = p0.x + e.clientX - sx, ny = p0.y + e.clientY - sy;
-          S.mode = "together"; S.free.set(el.dataset.key, { fx: nx / st.width, fy: ny / st.height }); updateToolbar(); layoutScreen();
+          // drop into the nearest place in the grid; the others shift to make room
+          if (S.mode !== "together" || !S.slots.length) { layoutScreen(); return; }
+          const cx = nx + p0.s / 2, cy = ny + p0.s * R_CARD / 2;
+          let best = 0, bd = Infinity;
+          S.slots.forEach((sl, i) => { const d = Math.hypot(sl.x + sl.s / 2 - cx, sl.y + sl.s * R_CARD / 2 - cy); if (d < bd) { bd = d; best = i; } });
+          const keys = S.slotKeys.filter(k => k !== el.dataset.key); keys.splice(best, 0, el.dataset.key);
+          S.order = new Map(keys.map((k, i) => [k, i])); layoutScreen();
         };
         addEventListener("pointermove", move); addEventListener("pointerup", up);
       };
@@ -595,7 +605,8 @@ function layoutScreen() {
     const n = items.length; let best = { s: 0 };
     for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), s = Math.min(W / c, H / (r * R)); if (s > best.s) best = { s, c, r }; }
     const s = Math.min(best.s, 220), offX = (W - best.c * s) / 2, offY = (H - best.r * s * R) / 2;
-    items.forEach((p, i) => { const f = S.free.get(p.key); pos.set(p.key, f ? { x: f.fx * W, y: f.fy * H, s } : { x: offX + (i % best.c) * s, y: offY + Math.floor(i / best.c) * s * R, s }); });
+    S.slots = []; S.slotKeys = [];
+    items.forEach((p, i) => { const sl = { x: offX + (i % best.c) * s, y: offY + Math.floor(i / best.c) * s * R, s }; pos.set(p.key, sl); S.slots.push(sl); S.slotKeys.push(p.key); });
   } else {
     const q = QUESTIONS[S.sortQ], k = q.options.length;
     const groups = q.options.map((_, i) => items.filter(p => p.answers[S.sortQ] === i));
@@ -629,7 +640,11 @@ function drawThreads() {
   threads.innerHTML = "";
   for (const el of cards.values()) { el.classList.remove("sel", "dim"); el.querySelector(".badge")?.remove(); }
   const selEl = S.selected && cards.get(S.selected);
-  if (!selEl) { renderBanner(); return; }
+  if (!selEl) {
+    // a chosen answer in the key: those who gave it stay, the others fade
+    if (S.filter) for (const el of cards.values()) if (el._p.answers[S.filter.q] !== S.filter.o) el.classList.add("dim");
+    renderBanner(); return;
+  }
   const me = selEl._p, mp = selEl._pos; let linked = 0, maxS = 0, total = 0;
   const center = (p) => [p.x + p.s / 2, p.y + p.s * 0.45];
   const [x1, y1] = center(mp);
@@ -659,16 +674,25 @@ function renderBanner(th) {
     b.hidden = false; b.querySelector(".x").onclick = () => { S.prompt = -1; renderBanner(); };
   } else b.hidden = true;
 }
+function renderKeyState() {
+  document.querySelectorAll("#keyPanel .kf").forEach(b => b.setAttribute("aria-pressed", !!S.filter && S.filter.q === +b.dataset.q && S.filter.o === +b.dataset.o));
+}
 function renderKey() {
   const k = document.getElementById("keyPanel");
   const side = S.key && !S.lifted && innerWidth > 900;
   stage.style.marginRight = side ? `calc(${Math.min(420, Math.round(innerWidth * .32))}px + 32px)` : "";
   if (!S.key || S.lifted) { k.hidden = true; layoutScreen(); return; }
   const base = QUESTIONS.map(() => null);
-  k.innerHTML = `<h3>How to read a portrait</h3>` + QUESTIONS.map((q, qi) => `<div class="key-row"><b>${esc(q.layer[0].toUpperCase() + q.layer.slice(1))}</b><span class="q">${esc(q.text)}</span><div class="minis">` +
-    q.options.map((o, oi) => { const a = base.slice(); a[qi] = oi; if (qi === 6) a[1] = 0; if (qi === 7) a[2] = 0; return `<figure>${portraitSVG({ answers: a, sign: null }, identity, { static: true, label: o })}<figcaption>${esc(o)}</figcaption></figure>`; }).join("") +
+  k.innerHTML = `<h3>How to read a portrait</h3><p class="key-tip">Click an answer to see who gave it.</p>` + QUESTIONS.map((q, qi) => `<div class="key-row"><b>${esc(q.layer[0].toUpperCase() + q.layer.slice(1))}</b><span class="q">${esc(q.text)}</span><div class="minis">` +
+    q.options.map((o, oi) => { const a = base.slice(); a[qi] = oi; if (qi === 6) a[1] = 0; if (qi === 7) a[2] = 0; return `<button class="kf" data-q="${qi}" data-o="${oi}" aria-pressed="false"><figure>${portraitSVG({ answers: a, sign: null }, identity, { static: true, label: o })}<figcaption>${esc(o)}</figcaption></figure></button>`; }).join("") +
     `</div></div>`).join("") + `<div class="key-row"><b>The name around the head</b><span class="q">Chosen by each person: a first name or a nickname.</span></div>`;
-  k.hidden = false; k.classList.toggle("side", side); layoutScreen();
+  k.hidden = false; k.classList.toggle("side", side);
+  k.querySelectorAll(".kf").forEach(b => b.onclick = () => {
+    const q = +b.dataset.q, o = +b.dataset.o;
+    S.filter = S.filter && S.filter.q === q && S.filter.o === o ? null : { q, o }; S.selected = null;
+    renderKeyState(); drawThreads();
+  });
+  renderKeyState(); layoutScreen();
 }
 
 /* ================= shared data ================= */
