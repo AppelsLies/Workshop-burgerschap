@@ -28,7 +28,7 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 button:disabled { opacity: .5; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
 .bubble-wrap { height: 230px; display: grid; place-items: center; }
-.bubble { --c: #8FB2D4; width: 170px; aspect-ratio: 1; background: var(--c); transition: background-color 1.4s ease, transform 1.4s ease;
+.bubble { --c: #8FB2D4; width: 170px; aspect-ratio: 1; background: var(--c); transition: background-color .45s ease, transform .45s ease;
   border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; animation: blob 7s ease-in-out infinite, float 4.6s ease-in-out infinite; position: relative;
 }
 @keyframes blob { 0%,100% { border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; } 33% { border-radius: 55% 45% 48% 52% / 45% 55% 47% 53%; } 66% { border-radius: 45% 55% 52% 48% / 55% 48% 52% 45%; } }
@@ -348,20 +348,23 @@ function loop() {
   $("peakHz").textContent = Number.isFinite(pk) ? `${hz(pi * binHz)} (${pk.toFixed(0)} dB)` : "–";
   // keep the strongest value of the last 1.5 seconds, so the beeps do not flicker
   // steady reading: the last 2.5 seconds, ignoring the worst 30% of the moments (dips) and single spikes
-  hold.push(best); if (hold.length > 150) hold.shift();
+  hold.push(best); if (hold.length > 70) hold.shift();
   const sorted = hold.slice().sort((x, y) => x - y);
   const held = sorted[Math.floor(sorted.length * 0.7)];
-  smooth = smooth * 0.95 + held * 0.05;
+  // quick when you come closer, slow when you move away: approaching feels immediate, a short dip does not
+  smooth += (held - smooth) * (held > smooth ? 0.25 : 0.04);
   // warmth from 0 (cold) to 1 (together), shown as the colour and size of the bubble
   let w, note;
   // a wider range (36 dB from together to cold) and a soft fade near the noise, instead of a hard cut
   const fade = Math.max(0, Math.min(1, (smooth - 5) / 7));
   if (ref != null) { const d = ref - smooth; w = (1 - d / 36) * fade; note = `${Math.max(0, d).toFixed(0)} dB weaker than together`; }
   else { w = ((smooth - 8) / 34) * fade; note = `${smooth.toFixed(0)} dB above the noise · not calibrated`; }
-  warmth = warmth * 0.95 + Math.max(0, Math.min(1, w)) * 0.05;
+  const wt = Math.max(0, Math.min(1, w));
+  warmth += (wt - warmth) * (wt > warmth ? 0.2 : 0.04);
   const bb = $("bubble");
   bb.style.background = warmColor(warmth);
-  bb.style.transform = `scale(${(0.78 + warmth * 0.32).toFixed(3)})`;
+  // the bubble grows more and more as you close in
+  bb.style.transform = `scale(${(0.62 + 0.68 * Math.pow(warmth, 1.4)).toFixed(3)})`;
   $("meter").textContent = `${Math.round(warmth * 100)}% warm · ${note}`;
   drawSpectrum();
   raf = requestAnimationFrame(loop);
