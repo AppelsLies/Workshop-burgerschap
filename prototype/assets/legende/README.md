@@ -1,6 +1,6 @@
 # Legende
 
-`Legende.ai` bevat de handgetekende coderingen (laag 2). Na een aanpassing haalt `extract.py` de tekens eruit als vectorvormen, en `pockets.py` berekent de binnenkant van de home-vormen voor de kleur van de "enough"-vraag:
+`Legende.ai` bevat de handgetekende coderingen (laag 2). Na een aanpassing haalt `extract.py` de tekens eruit als vectorvormen, en `pockets.py` berekent per home-loopje een streepje voor de kleur van de "enough"-vraag:
 
 ```bash
 python3 extract.py Legende.ai legend.json && python3 pockets.py legend.json

@@ -43,11 +43,11 @@ def marks(k, pred=dark, dx=0, dy=0):
 R = {}
 R['ideas'] = [marks(k, white) for k in range(0, 6)]
 R['home'] = [marks(k) for k in range(6, 10)]
-R['swirl'] = marks(10)
+R['read'] = [marks(k, swatch) for k in range(10, 15)]
 R['readColors'] = [hexc(next(g['fill'] for g in by[k] if swatch(g))) for k in range(10, 15)]
 R['lang'] = [marks(k) for k in range(15, 20)]
 R['rules'] = [marks(k) for k in range(20, 23)]
-R['enoughColors'] = [hexc(next(g['fill'] for g in by[k] if swatch(g))) for k in range(23, 27)]
+R['enoughColors'] = [hexc(max((g for g in by[k] if swatch(g)), key=lambda g: g['rect'].width*g['rect'].height)['fill']) for k in range(23, 27)]
 R['age'] = [marks(k) for k in range(27, 29)]
 # future: the dot at the end of the stroke. Keep it relative to its own stroke, then move it to the end of each age stroke.
 def stroke_and_dot(k):
