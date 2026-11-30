@@ -154,31 +154,49 @@ $("sweep").onclick = async () => {
 };
 
 // Test 2
+// Safari on iPhone changes its sound settings once the microphone opens. Open the microphone first,
+// then make a fresh sound engine at the microphone's own sample rate, so tones are measured at the right pitch.
 async function start() {
   try {
-    const c = await getCtx(), md = mode.value;
-    if (md !== "listen") {
-      gain = c.createGain(); gain.gain.value = 0;
-      osc = c.createOscillator(); osc.type = "sine"; osc.frequency.value = freqOf(me().g, me().m);
-      osc.connect(gain).connect(c.destination); osc.start();
-      pulse();
-    }
+    const md = mode.value; let rate = 0;
     if (md !== "send") {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       const st = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
-      micInfo = `Microphone filters: echo cancellation ${st.echoCancellation ?? "?"}, noise suppression ${st.noiseSuppression ?? "?"}, auto volume ${st.autoGainControl ?? "?"}.`;
-      const src = c.createMediaStreamSource(stream);
-      analyser = c.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0.5;
-      src.connect(analyser);
-      data = new Float32Array(analyser.frequencyBinCount);
-      loop();
+      rate = st.sampleRate || 0;
+      micInfo = `Microphone: ${rate ? rate + " Hz" : "rate unknown"}, echo cancellation ${st.echoCancellation ?? "?"}, noise suppression ${st.noiseSuppression ?? "?"}, auto volume ${st.autoGainControl ?? "?"}.`;
     }
-    $("start").disabled = true; $("stop").disabled = false;
-    $("status").textContent = (md === "send" ? "Sending: in the Audible setting you should now hear a beeping tone. " : md === "listen" ? "Listening. " : "Sending and listening: in the Audible setting you should hear beeping. ") + `Sample rate ${c.sampleRate} Hz. ` + micInfo + " " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "");
-    try { await navigator.wakeLock?.request("screen"); } catch (e) {}
+    if (ctx) { try { await ctx.close(); } catch (e) {} ctx = null; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    try { ctx = rate ? new AC({ sampleRate: rate }) : new AC(); } catch (e) { ctx = new AC(); }
+    await ctx.resume();
+    if (ctx.state !== "running") {
+      $("status").textContent = "Tap “Start sound” once more to switch the sound on.";
+      $("start").textContent = "Start sound"; $("start").onclick = async () => { await ctx.resume(); $("start").textContent = "Start"; $("start").onclick = start; build(md); };
+      return;
+    }
+    build(md);
   } catch (e) {
     $("status").textContent = "Could not start: " + (e && e.message ? e.message : e) + ". Allow the microphone and try again.";
   }
+}
+function build(md) {
+  const c = ctx;
+  if (md !== "listen") {
+    gain = c.createGain(); gain.gain.value = 0;
+    osc = c.createOscillator(); osc.type = "sine"; osc.frequency.value = freqOf(me().g, me().m);
+    osc.connect(gain).connect(c.destination); osc.start();
+    pulse();
+  }
+  if (md !== "send") {
+    const src = c.createMediaStreamSource(stream);
+    analyser = c.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0.5;
+    src.connect(analyser);
+    data = new Float32Array(analyser.frequencyBinCount);
+    loop();
+  }
+  $("start").disabled = true; $("stop").disabled = false;
+  $("status").textContent = (md === "send" ? "Sending: in the Audible setting you should now hear a beeping tone. " : md === "listen" ? "Listening. " : "Sending and listening: in the Audible setting you should hear beeping. ") + `Sound engine ${c.sampleRate} Hz. ` + micInfo + " " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "");
+  try { navigator.wakeLock?.request("screen").catch(() => {}); } catch (e) {}
 }
 function stop() {
   clearInterval(pulseTimer);
