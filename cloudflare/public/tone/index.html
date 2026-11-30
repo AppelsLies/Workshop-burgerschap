@@ -121,9 +121,12 @@ for (let g = 0; g < GROUPS; g++) gSel.add(new Option("Group " + (g + 1), g));
 for (let m = 0; m < MEMBERS; m++) mSel.add(new Option("Person " + (m + 1), m));
 try { gSel.value = localStorage.getItem("tt-g") || 0; mSel.value = localStorage.getItem("tt-m") || 0; } catch (e) {}
 const freqOf = (g, m) => +band.value + g * steps()[0] + m * steps()[1];
+// In the very high band every phone sends three tones spread over the band. A tone that fades at one spot
+// (echoes, the angle of the phone) rarely fades at all three, so the average is much steadier.
+const tonesOf = (g, m) => +band.value >= 17500 ? [0, 1, 2].map(k => 17500 + k * 700 + g * 120 + m * 25) : [freqOf(g, m)];
 const me = () => ({ g: +gSel.value, m: +mSel.value });
 
-let micInfo = "";
+let micInfo = "", oscs = [];
 let ctx = null, osc = null, gain = null, analyser = null, data = null, stream = null, smooth = 0, raf = 0, sweepOsc = null;
 const hz = (n) => Math.round(n).toLocaleString("en") + " Hz";
 
@@ -135,9 +138,9 @@ function getCtx() {
 function info() {
   const { g, m } = me();
   const others = []; for (let mm = 0; mm < MEMBERS; mm++) if (mm !== m) others.push(hz(freqOf(g, mm)));
-  $("freqInfo").textContent = `Sends ${hz(freqOf(g, m))}. Listens for ${others.join(", ")}.`;
+  $("freqInfo").textContent = `Sends ${tonesOf(g, m).map(hz).join(" + ")}. Listens for the ${MEMBERS - 1} other people of group ${g + 1}.`;
   try { localStorage.setItem("tt-g", g); localStorage.setItem("tt-m", m); } catch (e) {}
-  if (osc) osc.frequency.setTargetAtTime(freqOf(g, m), ctx.currentTime, .02);
+  if (oscs.length) { const f = tonesOf(g, m); oscs.forEach((o, i) => o.frequency.setTargetAtTime(f[i] || f[0], ctx.currentTime, .02)); }
   buildGrid();
 }
 gSel.onchange = mSel.onchange = band.onchange = info;
@@ -205,13 +208,15 @@ function build(md) {
   const c = ctx;
   if (md !== "listen") {
     gain = c.createGain(); gain.gain.value = 0;
-    osc = c.createOscillator(); osc.type = "sine"; osc.frequency.value = freqOf(me().g, me().m);
-    osc.connect(gain).connect(c.destination); osc.start();
+    gain.connect(c.destination);
+    const fs = tonesOf(me().g, me().m);
+    oscs = fs.map(f => { const o = c.createOscillator(), og = c.createGain(); o.type = "sine"; o.frequency.value = f; og.gain.value = 1 / fs.length; o.connect(og).connect(gain); o.start(); return o; });
+    osc = oscs[0];
     pulse();
   }
   if (md !== "send") {
     const src = c.createMediaStreamSource(stream);
-    analyser = c.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0.5;
+    analyser = c.createAnalyser(); analyser.fftSize = 16384; analyser.smoothingTimeConstant = 0.5;
     src.connect(analyser);
     data = new Float32Array(analyser.frequencyBinCount);
     loop();
@@ -222,7 +227,7 @@ function build(md) {
 }
 function stop() {
   clearInterval(pulseTimer);
-  try { osc && osc.stop(); } catch (e) {}
+  oscs.forEach(o => { try { o.stop(); } catch (e) {} }); oscs = [];
   osc = null; gain = null; analyser = null;
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
   cancelAnimationFrame(raf);
@@ -255,12 +260,17 @@ $("stop").onclick = stop;
 function snrAt(f) {
   const b = Math.round(f / (ctx.sampleRate / analyser.fftSize));
   let peak = -Infinity; for (let i = b - 2; i <= b + 2; i++) if (Number.isFinite(data[i])) peak = Math.max(peak, data[i]);
-  const side = []; for (let i = b - 25; i <= b + 25; i++) if (Math.abs(i - b) > 6 && Number.isFinite(data[i])) side.push(data[i]);
+  const side = []; for (let i = b - 50; i <= b + 50; i++) if (Math.abs(i - b) > 6 && Number.isFinite(data[i])) side.push(data[i]);
   if (!side.length || !Number.isFinite(peak)) return 0;
   side.sort((x, y) => x - y);
   return Math.max(0, peak - side[Math.floor(side.length / 2)]);
 }
 
+// one number per person: the average power of their tones, back in dB above the noise
+function snrPerson(g, m) {
+  const f = tonesOf(g, m), p = f.reduce((a, x) => a + Math.pow(10, snrAt(x) / 10), 0) / f.length;
+  return Math.max(0, 10 * Math.log10(p));
+}
 // how loud a tone arrives, in dB (only when it clearly stands out from the noise)
 function levelAt(f) {
   const b = Math.round(f / (ctx.sampleRate / analyser.fftSize));
@@ -299,9 +309,9 @@ function drawSpectrum() {
   cx2.stroke();
   const { g, m } = me();
   for (let gg = 0; gg < GROUPS; gg++) for (let mm = 0; mm < MEMBERS; mm++) {
-    const x = freqOf(gg, mm) / nyq * W, mine = gg === g && mm !== m;
+    const mine = gg === g && mm !== m;
     cx2.fillStyle = mine ? css.getPropertyValue("--hot") : css.getPropertyValue("--muted");
-    cx2.fillRect(x - 1, H - (mine ? 18 : 8), 2, mine ? 18 : 8);
+    for (const f of tonesOf(gg, mm)) { const x = f / nyq * W; cx2.fillRect(x - 1, H - (mine ? 18 : 8), 2, mine ? 18 : 8); }
   }
 }
 // Phones share what they hear through the site. For each group mate the strongest of the two directions counts
@@ -323,7 +333,7 @@ function loop() {
   for (let gg = 0; gg < GROUPS; gg++) for (let mm = 0; mm < MEMBERS; mm++) {
     const el = document.getElementById(`c${gg}-${mm}`), k = gg + "-" + mm;
     if (gg === g && mm === m) { el.textContent = "you"; continue; }
-    const s = snrAt(freqOf(gg, mm)); mine[k] = Math.round(s);
+    const s = snrPerson(gg, mm); mine[k] = Math.round(s);
     const other = heard[k] && performance.now() - heard[k].at < 1500 ? (heard[k].lv[myKey] || 0) : 0;
     const link = gg === g ? Math.max(s, other) : s;
     el.textContent = gg === g && other > s ? `${link.toFixed(0)}*` : link.toFixed(0);
