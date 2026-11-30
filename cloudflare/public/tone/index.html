@@ -30,8 +30,7 @@ button:disabled { opacity: .5; }
 .bubble-wrap { height: 230px; display: grid; place-items: center; }
 .bubble { --c: #8FB2D4; width: 170px; aspect-ratio: 1; background: var(--c); transition: background-color 1.4s ease, transform 1.4s ease;
   border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; animation: blob 7s ease-in-out infinite, float 4.6s ease-in-out infinite; position: relative;
-  box-shadow: inset -14px -18px 40px rgba(0,0,0,.12), inset 16px 18px 36px rgba(255,255,255,.45); }
-.bubble::after { content: ""; position: absolute; width: 26%; height: 18%; left: 22%; top: 18%; border-radius: 50%; background: rgba(255,255,255,.55); filter: blur(2px); }
+}
 @keyframes blob { 0%,100% { border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; } 33% { border-radius: 55% 45% 48% 52% / 45% 55% 47% 53%; } 66% { border-radius: 45% 55% 52% 48% / 55% 48% 52% 45%; } }
 @keyframes float { 0%,100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 @media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
@@ -66,7 +65,7 @@ input[type=range] { width: 100%; }
       <label>Tones <select id="band">
         <option value="2000">Audible (2–5 kHz)</option>
         <option value="14000">High (14–17 kHz)</option>
-        <option value="18000" selected>Very high (18–20 kHz)</option>
+        <option value="17500" selected>Very high (17.5–19.5 kHz)</option>
       </select></label>
     </div>
     <div class="row">
@@ -115,7 +114,7 @@ input[type=range] { width: 100%; }
 // so a phone never listens for its own tone, even inside its group.
 const GROUPS = 6, MEMBERS = 4;
 // the very high band is narrower, so its tones sit closer together
-const steps = () => +band.value >= 18000 ? [340, 80] : [500, 110];
+const steps = () => +band.value >= 17500 ? [340, 80] : [500, 110];
 const $ = (id) => document.getElementById(id);
 const gSel = $("group"), mSel = $("member"), band = $("band"), mode = $("mode");
 for (let g = 0; g < GROUPS; g++) gSel.add(new Option("Group " + (g + 1), g));
@@ -235,7 +234,7 @@ let pulseTimer = 0;
 function pulse() {
   clearInterval(pulseTimer);
   const vol = () => (+$("vol").value / 100) * 0.9;
-  if (+band.value >= 18000) { gain.gain.setTargetAtTime(vol(), ctx.currentTime, 0.6); $("vol").oninput = () => gain && gain.gain.setTargetAtTime(vol(), ctx.currentTime, 0.3); return; }
+  if (+band.value >= 17500) { gain.gain.setTargetAtTime(vol(), ctx.currentTime, 0.6); $("vol").oninput = () => gain && gain.gain.setTargetAtTime(vol(), ctx.currentTime, 0.3); return; }
   let t = ctx.currentTime + 0.05;
   const plan = () => {
     if (!gain) return;
@@ -338,14 +337,18 @@ function loop() {
   for (let i = Math.round(1000 / binHz); i < data.length; i++) if (data[i] > pk) { pk = data[i]; pi = i; }
   $("peakHz").textContent = Number.isFinite(pk) ? `${hz(pi * binHz)} (${pk.toFixed(0)} dB)` : "–";
   // keep the strongest value of the last 1.5 seconds, so the beeps do not flicker
-  hold.push(best); if (hold.length > 90) hold.shift();
-  const held = Math.max(...hold);
-  smooth = smooth * 0.93 + held * 0.07;
+  // steady reading: the last 2.5 seconds, ignoring the worst 30% of the moments (dips) and single spikes
+  hold.push(best); if (hold.length > 150) hold.shift();
+  const sorted = hold.slice().sort((x, y) => x - y);
+  const held = sorted[Math.floor(sorted.length * 0.7)];
+  smooth = smooth * 0.95 + held * 0.05;
   // warmth from 0 (cold) to 1 (together), shown as the colour and size of the bubble
   let w, note;
-  if (ref != null) { const d = ref - smooth; w = held < 12 ? 0 : 1 - d / 26; note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB weaker than together`; }
-  else { w = (smooth - 12) / 30; note = `${smooth.toFixed(0)} dB above the noise · not calibrated`; }
-  warmth = warmth * 0.9 + Math.max(0, Math.min(1, w)) * 0.1;
+  // a wider range (36 dB from together to cold) and a soft fade near the noise, instead of a hard cut
+  const fade = Math.max(0, Math.min(1, (smooth - 5) / 7));
+  if (ref != null) { const d = ref - smooth; w = (1 - d / 36) * fade; note = `${Math.max(0, d).toFixed(0)} dB weaker than together`; }
+  else { w = ((smooth - 8) / 34) * fade; note = `${smooth.toFixed(0)} dB above the noise · not calibrated`; }
+  warmth = warmth * 0.95 + Math.max(0, Math.min(1, w)) * 0.05;
   const bb = $("bubble");
   bb.style.background = warmColor(warmth);
   bb.style.transform = `scale(${(0.78 + warmth * 0.32).toFixed(3)})`;
