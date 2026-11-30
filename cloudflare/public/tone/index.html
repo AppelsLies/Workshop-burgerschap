@@ -110,6 +110,7 @@ try { gSel.value = localStorage.getItem("tt-g") || 0; mSel.value = localStorage.
 const freqOf = (g, m) => +band.value + g * GROUP_STEP + m * MEMBER_STEP;
 const me = () => ({ g: +gSel.value, m: +mSel.value });
 
+let micInfo = "";
 let ctx = null, osc = null, gain = null, analyser = null, data = null, stream = null, smooth = 0, raf = 0, sweepOsc = null;
 const hz = (n) => Math.round(n).toLocaleString("en") + " Hz";
 
@@ -160,10 +161,12 @@ async function start() {
       gain = c.createGain(); gain.gain.value = 0;
       osc = c.createOscillator(); osc.type = "sine"; osc.frequency.value = freqOf(me().g, me().m);
       osc.connect(gain).connect(c.destination); osc.start();
-      setVolume();
+      pulse();
     }
     if (md !== "send") {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const st = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
+      micInfo = `Microphone filters: echo cancellation ${st.echoCancellation ?? "?"}, noise suppression ${st.noiseSuppression ?? "?"}, auto volume ${st.autoGainControl ?? "?"}.`;
       const src = c.createMediaStreamSource(stream);
       analyser = c.createAnalyser(); analyser.fftSize = 8192; analyser.smoothingTimeConstant = 0.5;
       src.connect(analyser);
@@ -171,13 +174,14 @@ async function start() {
       loop();
     }
     $("start").disabled = true; $("stop").disabled = false;
-    $("status").textContent = (md === "send" ? "Sending. " : md === "listen" ? "Listening. " : "Sending and listening. ") + `Sample rate ${c.sampleRate} Hz.`;
+    $("status").textContent = (md === "send" ? "Sending: in the Audible setting you should now hear a beeping tone. " : md === "listen" ? "Listening. " : "Sending and listening: in the Audible setting you should hear beeping. ") + `Sample rate ${c.sampleRate} Hz. ` + micInfo + " " + navigator.userAgent.replace(/^Mozilla\/5\.0 /, "");
     try { await navigator.wakeLock?.request("screen"); } catch (e) {}
   } catch (e) {
     $("status").textContent = "Could not start: " + (e && e.message ? e.message : e) + ". Allow the microphone and try again.";
   }
 }
 function stop() {
+  clearInterval(pulseTimer);
   try { osc && osc.stop(); } catch (e) {}
   osc = null; gain = null; analyser = null;
   if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
@@ -185,7 +189,23 @@ function stop() {
   $("start").disabled = false; $("stop").disabled = true; $("status").textContent = "Stopped.";
   $("meter").innerHTML = "–<small>not started</small>"; $("meter").style.background = "";
 }
-function setVolume() { if (gain) gain.gain.setTargetAtTime((+$("vol").value / 100) * 0.9, ctx.currentTime, .05); }
+// the tone beeps: 0.35 s on, 0.25 s off, scheduled ahead so it keeps going
+let pulseTimer = 0;
+function pulse() {
+  clearInterval(pulseTimer);
+  const vol = () => (+$("vol").value / 100) * 0.9;
+  let t = ctx.currentTime + 0.05;
+  const plan = () => {
+    if (!gain) return;
+    while (t < ctx.currentTime + 1.2) {
+      gain.gain.setTargetAtTime(vol(), t, 0.01);
+      gain.gain.setTargetAtTime(0, t + 0.35, 0.01);
+      t += 0.6;
+    }
+  };
+  plan(); pulseTimer = setInterval(plan, 300);
+}
+function setVolume() {}
 $("vol").oninput = setVolume;
 $("start").onclick = start;
 $("stop").onclick = stop;
@@ -200,6 +220,7 @@ function snrAt(f) {
   return Math.max(0, peak - side[Math.floor(side.length / 2)]);
 }
 
+const hold = [];
 const cv = $("spec"), cx2 = cv.getContext("2d");
 function drawSpectrum() {
   const W = cv.width, H = cv.height, nyq = ctx.sampleRate / 2, n = data.length;
@@ -237,7 +258,9 @@ function loop() {
   const binHz = ctx.sampleRate / analyser.fftSize; let pk = -Infinity, pi = 0;
   for (let i = Math.round(1000 / binHz); i < data.length; i++) if (data[i] > pk) { pk = data[i]; pi = i; }
   $("peakHz").textContent = Number.isFinite(pk) ? `${hz(pi * binHz)} (${pk.toFixed(0)} dB)` : "–";
-  smooth = smooth * 0.8 + best * 0.2;
+  hold.push(best); if (hold.length > 60) hold.shift();
+  const held = Math.max(...hold);
+  smooth = smooth * 0.85 + held * 0.15;
   const mt = $("meter");
   const [label, col] = smooth > 25 ? ["Hot!", "var(--hot)"] : smooth > 15 ? ["Warm", "var(--warm)"] : smooth > 8 ? ["Warmer", "#B9A36A"] : ["Cold", "var(--cold)"];
   mt.innerHTML = `${label}<small>${smooth.toFixed(0)} dB above the noise</small>`;
