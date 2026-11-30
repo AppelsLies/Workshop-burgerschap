@@ -56,9 +56,9 @@ input[type=range] { width: 100%; }
     <h2>Test 2 · Find each other</h2>
     <div class="row">
       <label>Tones <select id="band">
-        <option value="2000">Audible (2–5 kHz): start here</option>
+        <option value="2000">Audible (2–5 kHz)</option>
         <option value="14000">High (14–17 kHz)</option>
-        <option value="17000">Very high (17–20 kHz)</option>
+        <option value="17000" selected>Very high (17–20 kHz)</option>
       </select></label>
     </div>
     <div class="row">
@@ -159,6 +159,7 @@ $("sweep").onclick = async () => {
 // Safari on iPhone changes its sound settings once the microphone opens. Open the microphone first,
 // then make a fresh sound engine at the microphone's own sample rate, so tones are measured at the right pitch.
 function startSendOnly() {
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!ctx || ctx.state === "closed") ctx = new AC();
   ctx.resume();
@@ -169,6 +170,7 @@ async function start() {
     const md = mode.value; let rate = 0;
     if (md === "send") { startSendOnly(); return; }
     if (md !== "send") {
+      try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch (e) {}
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       const st = stream.getAudioTracks()[0].getSettings ? stream.getAudioTracks()[0].getSettings() : {};
       rate = st.sampleRate || 0;
@@ -254,6 +256,8 @@ function levelAt(f) {
   return peak;
 }
 const hold = [];
+const STAGES = [["Hot!", "var(--hot)"], ["Warm", "var(--warm)"], ["Lukewarm", "#B9A36A"], ["Cold", "var(--cold)"]];
+let stage = 3;
 // calibration: hold two phones together and tap "Phones are together"; distance is then judged against that loudness
 let ref = null, level = -140;
 const refKey = () => "tt-ref-" + band.value;
@@ -298,17 +302,20 @@ function loop() {
   // keep the strongest value of the last second, so the beeps do not flicker
   hold.push([best, bestLevel]); if (hold.length > 60) hold.shift();
   const held = Math.max(...hold.map(h => h[0])), heldLevel = Math.max(...hold.map(h => h[1]));
-  smooth = smooth * 0.85 + held * 0.15;
-  level = level * 0.85 + heldLevel * 0.15;
+  smooth = smooth * 0.93 + held * 0.07;
+  level = level * 0.93 + heldLevel * 0.07;
   const mt = $("meter");
   let label, col, note;
   if (ref != null) {
     // judged against the calibrated "together" loudness
     const d = ref - level;
-    [label, col] = held < 12 ? ["Cold", "var(--cold)"] : d < 6 ? ["Hot!", "var(--hot)"] : d < 14 ? ["Warm", "var(--warm)"] : d < 22 ? ["Warmer", "#B9A36A"] : ["Cold", "var(--cold)"];
+    const lim = [6, 14, 22].map((v, i) => v + (stage > i ? 2 : stage < i ? -2 : 0));
+    stage = held < 12 ? 3 : d < lim[0] ? 0 : d < lim[1] ? 1 : d < lim[2] ? 2 : 3;
+    [label, col] = STAGES[stage];
     note = held < 12 ? "no group tone heard" : `${Math.max(0, d).toFixed(0)} dB softer than together`;
   } else {
-    [label, col] = smooth > 40 ? ["Hot!", "var(--hot)"] : smooth > 28 ? ["Warm", "var(--warm)"] : smooth > 16 ? ["Warmer", "#B9A36A"] : ["Cold", "var(--cold)"];
+    stage = smooth > 40 ? 0 : smooth > 28 ? 1 : smooth > 16 ? 2 : 3;
+    [label, col] = STAGES[stage];
     note = `${smooth.toFixed(0)} dB above the noise · not calibrated`;
   }
   mt.innerHTML = `${label}<small>${note}</small>`;
