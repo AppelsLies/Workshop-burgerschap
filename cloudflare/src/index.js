@@ -73,6 +73,11 @@ export class Workshop extends DurableObject {
       s.participants[m.id] = { name, answers: m.answers, at: s.participants[m.id]?.at || Date.now() };
       await this.save(); this.broadcast(); return;
     }
+    if (m.t === "ping" && validId(m.id) && s.participants[m.id]) {
+      const msg = JSON.stringify({ t: "ping", id: m.id });
+      for (const other of this.ctx.getWebSockets()) { try { other.send(msg); } catch (e) {} }
+      return;
+    }
     if (m.t === "withdraw" && validId(m.id)) {
       delete s.participants[m.id];
       await this.save(); this.broadcast(); return;
