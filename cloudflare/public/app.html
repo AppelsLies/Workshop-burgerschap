@@ -68,7 +68,8 @@ a.btn { color: var(--fg); }
 .qr img, .qr canvas { display: block; max-width: 100%; height: auto; }
 .joinpanel { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; max-width: calc(100% - 32px); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: grid; justify-items: center; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.18); text-align: center; }
 .joinpanel strong { font-family: var(--font-display); font-size: clamp(24px, 3vw, 40px); }
-.joinpanel { z-index: 20; padding: 32px 40px !important; gap: 16px !important; cursor: pointer; }
+.joinpanel { z-index: 20; padding: 36px 48px !important; gap: 22px !important; cursor: pointer; box-shadow: 0 20px 60px rgba(60,50,30,.12) !important; border-radius: 24px !important; }
+.joinpanel .qr { padding: 0; background: none; }
 .note { font-size: 14px; color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; }
 
 /* ---------- phone ---------- */
@@ -2527,8 +2528,12 @@ const JOIN_URL = location.origin + "/";
 function drawQR(id, size) {
   const el = document.getElementById(id); if (!el) return;
   const qr = qrcode(0, "M"); qr.addData(JOIN_URL); qr.make();
-  el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-  const svg = el.querySelector("svg"); if (svg) { svg.style.width = size + "px"; svg.style.height = size + "px"; svg.style.maxWidth = "70vw"; svg.style.maxHeight = "60vh"; svg.style.display = "block"; }
+  const n = qr.getModuleCount(), ink = "#2A2825";
+  const inFinder = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+  let dots = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c) && !inFinder(r, c)) dots += `<rect x="${c}" y="${r}" width="1.02" height="1.02"/>`;
+  const finder = (x, y) => `<rect x="${x + .5}" y="${y + .5}" width="6" height="6" rx="1.6" fill="none" stroke="${ink}" stroke-width="1"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx=".9" fill="${ink}"/>`;
+  el.innerHTML = `<svg viewBox="-3 -3 ${n + 6} ${n + 6}" width="${size}" height="${size}" role="img" aria-label="QR code to join" shape-rendering="crispEdges"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#FFFDFA"/><g fill="${ink}">${dots}</g>${finder(0, 0)}${finder(n - 7, 0)}${finder(0, n - 7)}</svg>`;
 }
 /* ================= content ================= */
 const QUESTIONS = [
@@ -2734,7 +2739,7 @@ function progressHTML(step) {
 function renderPhone() {
   const st = S.step, NQ = QUESTIONS.length;
   const me = { answers: S.answers, name: S.name, seed: hashStr(S.name || "me") };
-  const top = `<div class="ph-top"><a class="homelink" href="#">Layers of Us</a><a class="homelink" href="#screen">Shared screen →</a></div>`;
+  const top = `<div class="ph-top"><span class="homelink">Layers of Us</span></div>`;
   let h = "";
   if (S.sent) {
     h = `${top}
@@ -2796,7 +2801,7 @@ function renderPhone() {
   });
   on("pSend", sendPortrait);
   on("pWithdraw", withdrawPortrait);
-  on("pWhere", () => { if (send({ t: "ping", id: myId })) msg("Look at the shared screen: your portrait lights up yellow."); else msg("No connection right now. Try again in a moment."); });
+  on("pWhere", () => { if (!send({ t: "ping", id: myId })) msg("No connection right now. Try again in a moment."); });
 }
 function msg(t) { const m = document.getElementById("pMsg"); if (m) m.innerHTML = `<div class="status">${esc(t)}</div>`; }
 function sendPortrait() {
@@ -2829,7 +2834,7 @@ function buildToolbar() {
     if (S.lifted) S.key = false;
     updateToolbar(); renderScreen();
   };
-  document.getElementById("bJoin").onclick = () => { const jp = document.getElementById("joinPanel"); jp.hidden = !jp.hidden; document.getElementById("bJoin").setAttribute("aria-pressed", !jp.hidden); if (!jp.hidden) drawQR("qrScreen", Math.max(220, Math.min(560, Math.floor(innerHeight * 0.58)))); };
+  document.getElementById("bJoin").onclick = () => { const jp = document.getElementById("joinPanel"); jp.hidden = !jp.hidden; document.getElementById("bJoin").setAttribute("aria-pressed", !jp.hidden); if (!jp.hidden) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); };
   document.getElementById("joinPanel").onclick = () => { document.getElementById("joinPanel").hidden = true; document.getElementById("bJoin").setAttribute("aria-pressed", false); };
   document.getElementById("bKey").onclick = () => { S.key = !S.key; updateToolbar(); renderKey(); };
   document.getElementById("cbEx").onchange = (ev) => { S.showEx = ev.target.checked; S.selected = null; renderScreen(); };
