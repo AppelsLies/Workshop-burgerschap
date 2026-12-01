@@ -4,12 +4,12 @@
 
 const A3_TEXT = {
   title: "Your data portrait is still yours, but its data has been shuffled.",
-  body: "The signs no longer mean what they meant before. Together, give new meaning to your togetherness: name every category, and every sign within it.",
+  body: "The signs no longer mean what they meant before.<br>Together, give new meaning to your togetherness: name every category, and every sign within it.",
 };
 const A3_ROLES = {
-  key: { ask: "I'd like to steer the key", title: "You steer the key", help: "Tap a sign: the portraits that carry it light up on the shared screen. Tap it again to let go." },
-  sort: { ask: "I'd like to sort the portraits", title: "You sort the portraits", help: "Choose how the shared screen groups the portraits." },
-  label: { ask: "I'd like to name the signs", title: "You name the signs", help: "Write what the group decides. Every name appears on the shared screen." },
+  key: { ask: "Let me steer the key", title: "You steer the key", help: "Tap a sign: the portraits that carry it light up on the shared screen. Tap it again to let go." },
+  sort: { ask: "Let me sort the portraits", title: "You sort the portraits", help: "Choose how the shared screen groups the portraits." },
+  label: { ask: "Let me name the signs", title: "You name the signs", help: "Write what the group decides. Every name appears on the shared screen." },
 };
 const catName = (ci) => (S.a3 && S.a3.labels.cats[ci]) || "Category " + String.fromCharCode(65 + ci);
 const codeName = (ci, j) => (S.a3 && S.a3.labels.codes[ci][j]) || "Sign " + (j + 1);
