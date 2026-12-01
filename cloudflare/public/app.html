@@ -128,6 +128,41 @@ a.btn { color: var(--fg); }
 .card.dragging { transition: none; z-index: 5; cursor: grabbing; }
 .card { touch-action: none; }
 .host-note { font-size: 13px; color: var(--muted); }
+#links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#links .link { fill: none; stroke: var(--fg); stroke-width: 2; stroke-linecap: round; opacity: .55; }
+#links .link.old { stroke-width: 1.2; opacity: .13; stroke-dasharray: 2 5; }
+.a1-label { position: absolute; transform: translateX(-50%); font-family: var(--font-body); font-style: italic; font-size: 15px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.a1-label.named { font-family: var(--font-display); font-style: normal; font-weight: 700; font-size: 19px; color: var(--fg); }
+.a1-here { position: absolute; transform: translateX(-50%); font-family: "Patrick Hand SC", cursive; font-size: 18px; color: var(--fg); background: #F7E27A; padding: 2px 10px; border-radius: 10px; pointer-events: none; animation: hereBob 1.4s ease-in-out infinite; }
+@keyframes hereBob { 0%,100% { margin-top: 0; } 50% { margin-top: -6px; } }
+.a1-banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: min(820px, calc(100% - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; display: grid; gap: 4px; text-align: center; z-index: 4; }
+.a1-banner strong { font-family: var(--font-display); font-size: clamp(17px, 1.7vw, 24px); }
+.a1-banner span { color: var(--muted); font-size: 15px; }
+.a1-banner small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.a1-collection { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.a1-collection figure { margin: 0; width: 88px; }
+.a1-collection.all figure { width: 104px; }
+.a1-collection figure.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1); }
+@keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.a1-collection figure.ghost span { display: block; width: 46px; height: 46px; margin: 12px auto; border-radius: 50%; border: 2px dashed var(--line); }
+.a1-collection.tap { gap: 10px; }
+.a1-tap { border: 2px solid var(--line); background: var(--surface); border-radius: 14px; padding: 6px 6px 8px; width: 118px; display: grid; gap: 2px; }
+.a1-tap span { font-size: 13px; font-weight: 700; }
+.a1-beacon { width: min(64vw, 260px); aspect-ratio: 1; margin: 0 auto; border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; display: grid; place-items: center; animation: blob 7s ease-in-out infinite, float 4.6s ease-in-out infinite; }
+.a1-beacon svg { width: 46%; height: 46%; }
+.a1-proposal { background: #F7E27A33; border: 1px solid #E9C84A; border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.a1-proposal p { margin: 0; }
+.a1-name { font-family: var(--font-display); font-weight: 700; font-size: 26px; text-align: center; margin: 0; }
+.a1-namebox { display: grid; gap: 10px; }
+.host-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.host-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.host-groups { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.host-groups small { color: var(--muted); display: block; margin-left: 18px; }
+.host-groups .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.bubble-wrap { height: 230px; display: grid; place-items: center; }
+.bubble { width: 170px; aspect-ratio: 1; background: rgb(143,178,212); transition: background-color .45s ease, transform .45s ease; border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; animation: blob 7s ease-in-out infinite, float 4.6s ease-in-out infinite; }
+@keyframes blob { 0%,100% { border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; } 33% { border-radius: 55% 45% 48% 52% / 45% 55% 47% 53%; } 66% { border-radius: 45% 55% 52% 48% / 55% 48% 52% 45%; } }
+@keyframes float { 0%,100% { translate: 0 0; } 50% { translate: 0 -10px; } }
 .panel { position: absolute; top: 12px; right: max(16px, env(safe-area-inset-right, 0px)); width: min(460px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.14); display: grid; gap: 14px; }
 .panel h3 { font-size: 20px; }
 .key-row { display: grid; gap: 6px; }
@@ -194,6 +229,7 @@ a.btn { color: var(--fg); }
   <div class="wrap" id="phone"></div>
 </div>
 
+<div id="v-host" class="view" hidden><div class="wrap" id="hostApp" style="max-width:520px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-screen" class="view" hidden>
   <div class="toolbar">
     <a class="brand homelink" href="#">Layers of Us</a><a class="btn ghost" href="#portrait" style="text-decoration:none">Make a portrait</a>
@@ -211,7 +247,8 @@ a.btn { color: var(--fg); }
     <span class="count" id="count"></span>
   </div>
   <div class="stage-wrap" id="stageWrap">
-    <div id="stage"><svg id="threads" aria-hidden="true"></svg></div>
+    <div id="stage"><svg id="links" aria-hidden="true"></svg><svg id="threads" aria-hidden="true"></svg></div>
+    <div class="a1-banner" id="a1Banner" hidden></div>
     <div class="empty-state" id="emptyState" hidden>
       <strong>Waiting for the first portraits</strong>
       <span>Participants open this page on their phone and choose "Make my portrait".</span>
@@ -2523,6 +2560,7 @@ var qrcode = function() {
 }));
 
 </script>
+<script src="/activity1.js"></script>
 <script>
 const JOIN_URL = location.origin + "/";
 function drawQR(id, size) {
@@ -2717,8 +2755,9 @@ function saveDraft() { try { localStorage.setItem("lou-draft-v5", JSON.stringify
 /* ================= routing ================= */
 function route() {
   const h = location.hash.replace("#", ""), p = location.pathname;
-  const view = p.startsWith("/screen") || p.startsWith("/host") || h === "screen" ? "screen" : "phone";
-  for (const v of ["home", "phone", "screen"]) document.getElementById("v-" + v).hidden = v !== view;
+  const view = p.startsWith("/host") ? "host" : p.startsWith("/screen") || h === "screen" ? "screen" : "phone";
+  for (const v of ["home", "phone", "screen", "host"]) document.getElementById("v-" + v).hidden = v !== view;
+  if (view === "host") renderHost();
   if (view === "home") renderHome();
   if (view === "phone") renderPhone();
   if (view === "screen") { buildToolbar(); renderScreen(); }
@@ -2737,6 +2776,8 @@ function progressHTML(step) {
   return `<div class="progress" aria-hidden="true">${QUESTIONS.map((_, i) => `<i class="${i < step ? "on" : ""}"></i>`).join("")}</div>`;
 }
 function renderPhone() {
+  if (S.sent && S.phase === "search" && renderSearchPhone()) return;
+  stopSound();
   const st = S.step, NQ = QUESTIONS.length;
   const me = { answers: S.answers, name: S.name, seed: hashStr(S.name || "me") };
   const top = `<div class="ph-top"><span class="homelink">Layers of Us</span></div>`;
@@ -2834,8 +2875,8 @@ function buildToolbar() {
     if (S.lifted) S.key = false;
     updateToolbar(); renderScreen();
   };
-  document.getElementById("bJoin").onclick = () => { const jp = document.getElementById("joinPanel"); jp.hidden = !jp.hidden; document.getElementById("bJoin").setAttribute("aria-pressed", !jp.hidden); if (!jp.hidden) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); };
-  document.getElementById("joinPanel").onclick = () => { document.getElementById("joinPanel").hidden = true; document.getElementById("bJoin").setAttribute("aria-pressed", false); };
+  document.getElementById("bJoin").onclick = () => { if (host) { hostCmd("qr", { on: !S.screenQr }); return; } const jp = document.getElementById("joinPanel"); jp.hidden = !jp.hidden; document.getElementById("bJoin").setAttribute("aria-pressed", !jp.hidden); if (!jp.hidden) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); };
+  document.getElementById("joinPanel").onclick = () => { if (host && S.screenQr) { hostCmd("qr", { on: false }); return; } document.getElementById("joinPanel").hidden = true; document.getElementById("bJoin").setAttribute("aria-pressed", false); };
   document.getElementById("bKey").onclick = () => { S.key = !S.key; updateToolbar(); renderKey(); };
   document.getElementById("cbEx").onchange = (ev) => { S.showEx = ev.target.checked; S.selected = null; renderScreen(); };
   addEventListener("resize", () => { if (!document.getElementById("v-screen").hidden) layoutScreen(); });
@@ -2863,7 +2904,8 @@ function renderHostTools(note) {
     ot.innerHTML = `<button class="btn ghost" id="bHost">Facilitator</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
     document.getElementById("bHost").onclick = askPin;
   } else {
-    ot.innerHTML = `<button class="btn ghost" id="bClear">Delete all portraits</button><button class="btn ghost" id="bLock">Lock</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
+    ot.innerHTML = `${hostPhaseButtons()}<button class="btn ghost" id="bClear">Delete all</button><button class="btn ghost" id="bLock">Lock</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
+    bindHostPhaseButtons(ot);
     document.getElementById("bClear").onclick = askClear;
     document.getElementById("bLock").onclick = () => { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} renderHostTools(); };
   }
@@ -2886,7 +2928,7 @@ function askClear() {
 function visible() {
   const list = [];
   for (const [k, p] of S.live) list.push({ key: "live-" + k, seed: hashStr(k), ...p });
-  if (S.showEx) list.push(...EXAMPLES);
+  if (S.showEx && S.phase !== "search") list.push(...EXAMPLES);
   return list;
 }
 function renderScreen() {
@@ -2928,16 +2970,24 @@ function renderScreen() {
     if (el.dataset.v !== sig) { el.dataset.v = sig; el.innerHTML = portraitSVG(p, S.map, { blinkScale: 2.4, label: p.example ? "Example portrait" : "Participant portrait" }); }
     el._p = p;
   }
+  a1Banner();
+  const jp = document.getElementById("joinPanel");
+  if (S.screenQr !== S._qrShown) { S._qrShown = S.screenQr; jp.hidden = !S.screenQr; document.getElementById("bJoin").setAttribute("aria-pressed", S.screenQr); if (S.screenQr) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); }
+  for (const [k, el] of cards) el.classList.toggle("late", (S.late || []).includes(k.replace("live-", "")));
   const nLive = S.live.size;
   document.getElementById("count").textContent = `${nLive} shared` + (S.showEx ? ` + ${EXAMPLES.length} examples` : "");
   document.getElementById("emptyState").hidden = items.length > 0;
   layoutScreen(); renderBanner(); renderKey();
 }
 function layoutScreen() {
-  const W = stage.clientWidth, H = stage.clientHeight; if (!W || !H) return;
+  // during the search the assignment sits on top of the screen: keep the portraits below it
+  const ban = document.getElementById("a1Banner"), topPad = S.phase === "search" && ban && !ban.hidden ? ban.offsetHeight + 18 : 0;
+  const W = stage.clientWidth, H = stage.clientHeight - topPad; if (!W || H <= 0) return;
   const ord = (k) => S.order.has(k) ? S.order.get(k) : 2 + parseInt(k.replace(/\D/g, "") || "0", 10) / 1e6;
-  const items = [...cards.values()].map(el => el._p).sort((a, b) => (ord(a.key) - ord(b.key)) || (a.key < b.key ? -1 : 1));
-  const R = 82 / 100, pad = 0.9;
+  let items = [...cards.values()].map(el => el._p).sort((a, b) => (ord(a.key) - ord(b.key)) || (a.key < b.key ? -1 : 1));
+  if (S.phase === "search" && S.mode === "together") items = searchArrange(items);
+  // rows get extra room during the search, for the group names under the portraits
+  const R = S.phase === "search" ? 1.08 : 82 / 100, pad = 0.9;
   labels.forEach(l => l.remove()); labels = [];
   const pos = new Map();
   if (S.mode === "together") {
@@ -2964,15 +3014,15 @@ function layoutScreen() {
       g.forEach((p, i) => pos.set(p.key, { x: x + (i % cols) * s, y: labelH + Math.floor(i / cols) * s * R, s }));
       const lab = document.createElement("div");
       lab.className = "glabel" + (g.length ? "" : " empty");
-      lab.style.cssText = `left:${x}px;top:0;width:${w}px`;
+      lab.style.cssText = `left:${x}px;top:${topPad}px;width:${w}px`;
       const name = S.lifted ? "Group " + String.fromCharCode(65 + gi) : esc(q.options[gi]);
       lab.innerHTML = `${name}<small>${g.length ? g.length + (g.length === 1 ? " person" : " people") : "nobody"}</small>`;
       stage.appendChild(lab); labels.push(lab);
       x += w + gapX;
     });
   }
-  for (const [k, el] of cards) { const p = pos.get(k); if (!p) continue; el.style.width = (p.s * pad) + "px"; el.style.transform = `translate(${p.x + p.s * (1 - pad) / 2}px, ${p.y}px)`; el._pos = p; }
-  drawThreads();
+  for (const [k, el] of cards) { const p = pos.get(k); if (!p) continue; p.y += topPad; el.style.width = (p.s * pad) + "px"; el.style.transform = `translate(${p.x + p.s * (1 - pad) / 2}px, ${p.y}px)`; el._pos = p; }
+  drawThreads(); drawLinks(); renderGroupLabels();
 }
 function shared(a, b) { let n = 0; for (let i = 0; i < a.answers.length; i++) if (a.answers[i] === b.answers[i]) n++; return n; }
 function drawThreads() {
@@ -3056,6 +3106,9 @@ function connect() {
       const m = new Map();
       for (const [id, p] of Object.entries(d.participants || {})) { const v = validPortrait(p); if (v) m.set(id, v); }
       S.live = m; hasPin = !!d.hasPin; onlineIds = new Set(d.online || []);
+      const before = myGroup && S.groups ? JSON.stringify((myGroup() || {}).members || []) : "";
+      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [] });
+      if (before !== JSON.stringify((myGroup() || {}).members || [])) retune();
       const mine = m.has(myId);
       if (mine && !S.sent) { S.sent = true; S.sharing = false; saveDraft(); }
       if (!mine && S.sent) { S.sent = false; S.step = NQ_REVIEW(); saveDraft(); if (S.withdrawing) setTimeout(() => msg("Your portrait has been removed from the shared screen."), 0); }
@@ -3064,8 +3117,10 @@ function connect() {
     }
     if (d.t === "host") {
       if (d.ok) { host = true; try { localStorage.setItem("lou-pin", hostPin); } catch (e) {} }
-      else { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} }
+      else if (!d.keep) { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} }
+      if (!d.ok && d.keep) { host = true; }
       renderHostTools(d.message || (d.ok ? "" : "Wrong PIN."));
+      hostNote = d.message || (d.ok ? "" : "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost();
     }
     if (d.t === "error") msg(d.message);
     if (d.t === "ping") { const el = cards.get("live-" + d.id); if (el) { el.classList.remove("ping"); void el.offsetWidth; el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 1700); } }
@@ -3075,6 +3130,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && (!
 function refresh() {
   if (!document.getElementById("v-phone").hidden) renderPhone();
   if (!document.getElementById("v-screen").hidden) { updateToolbar(); renderScreen(); }
+  if (!document.getElementById("v-host").hidden) renderHost();
 }
 /* ================= eyes follow the pointer ================= */
 let lookX = null, lookY = null, lookQueued = false;

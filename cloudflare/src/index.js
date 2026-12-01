@@ -5,6 +5,7 @@
 import { DurableObject } from "cloudflare:workers";
 import app from "../public/app.html";
 import tone from "../public/tone/index.html";
+import activity1 from "../public/activity1.txt";
 
 const html = (body) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
 
@@ -30,10 +31,59 @@ async function sha(text) {
   return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ---- activity 1: groups of 3 to 5 that find each other ----
+const PLACEHOLDERS = ["Who are we?", "We think, so we are", "Still searching for each other…", "Something connects us. But what?", "Name pending, togetherness loading…", "We are more than the sum of our layers"];
+const pairKey = (a, b) => (a < b ? a + "|" + b : b + "|" + a);
+function groupSizes(n) {
+  if (n <= 5) return [n];
+  let k = Math.max(1, Math.round(n / 3.5));
+  for (;;) {
+    const base = Math.floor(n / k), extra = n % k;
+    if (base < 3) { k--; continue; }
+    if (base + (extra ? 1 : 0) > 5) { k++; continue; }
+    const sizes = Array.from({ length: k }, (_, i) => base + (i < extra ? 1 : 0));
+    // at most one group of five
+    if (sizes.filter(x => x === 5).length > 1) { k++; continue; }
+    return sizes;
+  }
+}
+function makeGroups(ids, people, seenPairs) {
+  const sizes = groupSizes(ids.length);
+  const shared = (a, b) => people[a].answers.reduce((t, x, i) => t + (x === people[b].answers[i] ? 1 : 0), 0);
+  let best = null, bestScore = Infinity;
+  for (let t = 0; t < 600; t++) {
+    const order = ids.slice();
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const groups = []; let at = 0;
+    for (const sz of sizes) { groups.push(order.slice(at, at + sz)); at += sz; }
+    // score: meeting someone again costs a lot; within a group we look for a mix of overlap and difference (about 2 to 3 shared answers per pair)
+    let score = 0;
+    for (const g of groups) for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+      if (seenPairs.has(pairKey(g[i], g[j]))) score += 20;
+      score += Math.abs(shared(g[i], g[j]) - 2.5);
+    }
+    if (score < bestScore) { bestScore = score; best = groups; }
+  }
+  return best.map((members, i) => ({ id: "g" + i, members, found: [], name: "", placeholder: PLACEHOLDERS[i % PLACEHOLDERS.length], visual: false, proposal: null }));
+}
+const groupOf = (s, id) => (s.groups || []).find(g => g.members.includes(id));
+// a group is complete when its found-links connect all members
+function complete(g) {
+  if (g.members.length < 2) return true;
+  const adj = new Map(g.members.map(m => [m, []]));
+  for (const [a, b] of g.found) { adj.get(a)?.push(b); adj.get(b)?.push(a); }
+  const seen = new Set([g.members[0]]), q = [g.members[0]];
+  while (q.length) for (const n of adj.get(q.shift()) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
+  return g.members.every(m => seen.has(m));
+}
+
 export class Workshop extends DurableObject {
   async load() {
-    if (!this.state) this.state = (await this.ctx.storage.get("state")) || { participants: {}, pin: null, phase: "lobby" };
-    return this.state;
+    if (!this.state) this.state = (await this.ctx.storage.get("state")) || {};
+    const s = this.state;
+    s.participants ||= {}; s.phase ||= "lobby"; s.round ||= 0; s.groups ||= []; s.history ||= []; s.screen ||= { qr: false }; s.allVisual ||= false;
+    s.foundDb ??= 30; s.late ||= [];
+    return s;
   }
   async save() { await this.ctx.storage.put("state", this.state); }
   online() {
@@ -43,11 +93,33 @@ export class Workshop extends DurableObject {
   }
   publicState() {
     const s = this.state;
-    return { t: "state", phase: s.phase, participants: s.participants, online: this.online(), hasPin: !!s.pin };
+    return {
+      t: "state", phase: s.phase, round: s.round, participants: s.participants, online: this.online(), hasPin: !!s.pin,
+      groups: s.groups.map(g => ({ ...g, complete: complete(g) })), history: s.history, screen: s.screen, allVisual: s.allVisual,
+      foundDb: s.foundDb, late: s.late,
+    };
   }
   broadcast() {
     const msg = JSON.stringify(this.publicState());
     for (const ws of this.ctx.getWebSockets()) { try { ws.send(msg); } catch (e) {} }
+  }
+  // someone who arrives during the search joins the smallest group
+  placeLate(id) {
+    const s = this.state;
+    if (s.phase !== "search" || groupOf(s, id) || !s.groups.length) return;
+    const g = s.groups.slice().sort((a, b) => a.members.length - b.members.length)[0];
+    g.members.push(id); if (!s.late.includes(id)) s.late.push(id);
+  }
+  startRound() {
+    const s = this.state;
+    // remember who met whom in the round that ends, so the next round mixes people differently
+    for (const g of s.groups) for (let i = 0; i < g.members.length; i++) for (let j = i + 1; j < g.members.length; j++)
+      s.history.push({ a: g.members[i], b: g.members[j], round: s.round, found: g.found.some(([x, y]) => pairKey(x, y) === pairKey(g.members[i], g.members[j])) });
+    if (s.groups.length) (s.pastGroups ||= []).push({ round: s.round, groups: s.groups.map(g => ({ members: g.members, name: g.name })) });
+    const seen = new Set(s.history.map(h => pairKey(h.a, h.b)));
+    const ids = Object.keys(s.participants);
+    s.round += 1; s.phase = "search"; s.allVisual = false; s.late = [];
+    s.groups = ids.length ? makeGroups(ids, s.participants, seen) : [];
   }
   async fetch() {
     await this.load();
@@ -61,25 +133,65 @@ export class Workshop extends DurableObject {
     let m; try { m = JSON.parse(message); } catch (e) { return; }
     const s = await this.load();
     const reply = (obj) => { try { ws.send(JSON.stringify(obj)); } catch (e) {} };
+    const me = validId(m.id) ? m.id : null;
 
     if (m.t === "hello") {
-      ws.serializeAttachment({ id: validId(m.id) ? m.id : null, kind: m.kind === "screen" ? "screen" : "phone" });
+      ws.serializeAttachment({ id: me, kind: m.kind === "screen" ? "screen" : "phone" });
       this.broadcast(); return;
     }
-    if (m.t === "portrait" && validId(m.id)) {
-      const a = Array.isArray(m.answers) && m.answers.length === OPTION_COUNTS.length && m.answers.every((x, i) => Number.isInteger(x) && x >= 0 && x < OPTION_COUNTS[i]);
+    if (m.t === "portrait" && me) {
+      const ok = Array.isArray(m.answers) && m.answers.length === OPTION_COUNTS.length && m.answers.every((x, i) => Number.isInteger(x) && x >= 0 && x < OPTION_COUNTS[i]);
       const name = cleanName(m.name);
-      if (!a || !name) return reply({ t: "error", message: "That portrait is incomplete." });
-      s.participants[m.id] = { name, answers: m.answers, at: s.participants[m.id]?.at || Date.now() };
+      if (!ok || !name) return reply({ t: "error", message: "That portrait is incomplete." });
+      s.participants[me] = { name, answers: m.answers, at: s.participants[me]?.at || Date.now() };
+      this.placeLate(me);
       await this.save(); this.broadcast(); return;
     }
-    if (m.t === "ping" && validId(m.id) && s.participants[m.id]) {
-      const msg = JSON.stringify({ t: "ping", id: m.id });
+    if (m.t === "withdraw" && me) {
+      delete s.participants[me];
+      for (const g of s.groups) { g.members = g.members.filter(x => x !== me); g.found = g.found.filter(([a, b]) => a !== me && b !== me); }
+      s.groups = s.groups.filter(g => g.members.length);
+      await this.save(); this.broadcast(); return;
+    }
+    if (m.t === "ping" && me && s.participants[me]) {
+      const msg = JSON.stringify({ t: "ping", id: me });
       for (const other of this.ctx.getWebSockets()) { try { other.send(msg); } catch (e) {} }
       return;
     }
-    if (m.t === "withdraw" && validId(m.id)) {
-      delete s.participants[m.id];
+    // sound measurements: passed on to the other members of the same group only; nothing is stored
+    if (m.t === "hear" && me) {
+      const g = groupOf(s, me); if (!g) return;
+      for (const other of this.ctx.getWebSockets()) {
+        const a = other.deserializeAttachment();
+        if (a && a.id && a.id !== me && g.members.includes(a.id)) { try { other.send(message); } catch (e) {} }
+      }
+      return;
+    }
+    if (m.t === "found" && me && validId(m.other)) {
+      const g = groupOf(s, me);
+      if (!g || !g.members.includes(m.other) || me === m.other) return;
+      if (!g.found.some(([a, b]) => pairKey(a, b) === pairKey(me, m.other))) { g.found.push([me, m.other]); await this.save(); this.broadcast(); }
+      return;
+    }
+    if (m.t === "joined" && me) {
+      // a late arrival found their group
+      s.late = s.late.filter(x => x !== me);
+      const g = groupOf(s, me);
+      if (g) for (const other of g.members) if (other !== me && !g.found.some(([a, b]) => pairKey(a, b) === pairKey(me, other))) { g.found.push([me, other]); break; }
+      await this.save(); this.broadcast(); return;
+    }
+    if (m.t === "propose-visual" && me) {
+      const g = groupOf(s, me); if (!g || g.visual) return;
+      g.proposal = { by: me, at: Date.now() }; await this.save(); this.broadcast(); return;
+    }
+    if (m.t === "answer-visual" && me) {
+      const g = groupOf(s, me); if (!g || !g.proposal || g.proposal.by === me) return;
+      if (m.yes) { g.visual = true; g.proposal = null; await this.save(); this.broadcast(); }
+      return;
+    }
+    if (m.t === "group-name" && me) {
+      const g = groupOf(s, me); if (!g) return;
+      g.name = String(m.name || "").replace(/[<>&"]/g, "").trim().slice(0, 40); g.nameBy = me;
       await this.save(); this.broadcast(); return;
     }
     if (m.t === "host") {
@@ -91,9 +203,18 @@ export class Workshop extends DurableObject {
         return reply({ t: "host", ok: true });
       }
       if (!s.pin || (await sha(String(m.pin || ""))) !== s.pin) return reply({ t: "host", ok: false, message: "Wrong PIN." });
+      const done = async (message) => { await this.save(); this.broadcast(); reply({ t: "host", ok: true, message: message || "" }); };
       if (m.cmd === "check") return reply({ t: "host", ok: true });
-      if (m.cmd === "clear") { s.participants = {}; s.phase = "lobby"; await this.save(); this.broadcast(); return reply({ t: "host", ok: true, message: "All portraits deleted." }); }
-      if (m.cmd === "forget-pin") { s.pin = null; await this.save(); this.broadcast(); return reply({ t: "host", ok: true, message: "PIN removed. Choose a new one." }); }
+      if (m.cmd === "clear") { this.state = { pin: s.pin }; await this.load(); return done("Everything deleted."); }
+      if (m.cmd === "forget-pin") { s.pin = null; return done("PIN removed. Choose a new one."); }
+      if (m.cmd === "start-search" || m.cmd === "new-round") {
+        if (Object.keys(s.participants).length < 2) return reply({ t: "host", ok: false, keep: true, message: "At least two portraits are needed." });
+        this.startRound(); return done("Round " + s.round + " has started.");
+      }
+      if (m.cmd === "all-visual") { s.allVisual = !s.allVisual; return done(s.allVisual ? "Everyone searches by sight now." : "Groups choose for themselves again."); }
+      if (m.cmd === "end-search") { s.phase = "lobby"; return done("Back to all portraits."); }
+      if (m.cmd === "qr") { s.screen.qr = !!m.on; return done(); }
+      if (m.cmd === "found-db" && Number.isFinite(+m.value)) { s.foundDb = Math.max(10, Math.min(60, +m.value)); return done(); }
       return;
     }
   }
@@ -112,6 +233,7 @@ export default {
     }
     if (url.pathname === "/tone") return Response.redirect(url.origin + "/tone/", 301);
     if (url.pathname === "/tone/") return html(tone);
+    if (url.pathname === "/activity1.js") return new Response(activity1, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
     if (url.pathname === "/" || url.pathname === "/screen" || url.pathname === "/host") return html(app);
     return new Response("Not found", { status: 404 });
   },
