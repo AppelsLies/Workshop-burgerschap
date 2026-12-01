@@ -4,7 +4,7 @@
 
 const A3_TEXT = {
   title: "Your data portrait is still yours, but its data has been shuffled.",
-  body: "The signs no longer mean what they meant before. How are you connected now? Who carries the same sign, and what could that say about you? Together, give new meaning to your togetherness: name every category, and every sign within it.",
+  body: "The signs no longer mean what they meant before. Together, give new meaning to your togetherness: name every category, and every sign within it.",
 };
 const A3_ROLES = {
   key: { ask: "I'd like to steer the key", title: "You steer the key", help: "Tap a sign: the portraits that carry it light up on the shared screen. Tap it again to let go." },

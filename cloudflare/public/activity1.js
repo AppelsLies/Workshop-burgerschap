@@ -253,7 +253,7 @@ function hostCmd(cmd, extra = {}) { if (!send({ t: "host", cmd, pin: hostPin, ..
 function hostPhaseButtons() {
   if (S.phase === "search") return `<button class="btn primary" id="hNewRound">New round</button><button class="btn ghost" id="hVisual" aria-pressed="${S.allVisual}">Everyone by sight</button><button class="btn ghost" id="hEnd">Back to all portraits</button>`;
   if (S.phase === "lifted") return `<button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button>`;
-  return `<button class="btn primary" id="hStart">${S.round ? "Find each other again" : "Find each other"}</button>${S.round ? `<button class="btn" id="hLift">Lift the code</button>` : ""}`;
+  return `<button class="btn primary" id="hStart">${S.round ? "Find each other again" : "Find each other"}</button><button class="btn" id="hLift">Lift the code</button>`;
 }
 function bindHostPhaseButtons(root) {
   const on = (id, f) => { const el = root.querySelector("#" + id); if (el) el.onclick = f; };
