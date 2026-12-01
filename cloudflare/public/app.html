@@ -135,7 +135,7 @@ a.btn { color: var(--fg); }
 .a1-label.named { font-family: var(--font-display); font-style: normal; font-weight: 700; font-size: 19px; color: var(--fg); }
 .a1-here { position: absolute; transform: translateX(-50%); font-family: "Patrick Hand SC", cursive; font-size: 18px; color: var(--fg); background: #F7E27A; padding: 2px 10px; border-radius: 10px; pointer-events: none; animation: hereBob 1.4s ease-in-out infinite; }
 @keyframes hereBob { 0%,100% { margin-top: 0; } 50% { margin-top: -6px; } }
-.a1-banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); width: min(820px, calc(100% - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; display: grid; gap: 4px; text-align: center; z-index: 4; }
+.a1-banner { position: absolute; left: calc((100% - var(--side, 0px)) / 2); top: 10px; transform: translateX(-50%); width: min(820px, calc(100% - var(--side, 0px) - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; display: grid; gap: 4px; text-align: center; z-index: 4; }
 .a1-banner strong { font-family: var(--font-display); font-size: clamp(17px, 1.7vw, 24px); }
 .a1-banner span { color: var(--muted); font-size: 15px; }
 .a1-banner small { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -146,6 +146,31 @@ a.btn { color: var(--fg); }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .a1-collection figure.ghost span { display: block; width: 46px; height: 46px; margin: 12px auto; border-radius: 50%; border: 2px dashed var(--line); }
 .a1-collection.tap { gap: 10px; }
+.a3-me svg { width: min(40vw, 170px) !important; }
+.a3-control { gap: 12px; }
+.a3-row { display: grid; gap: 6px; }
+.a3-row > span { font-weight: 700; font-size: 14px; }
+.a3-signs { display: flex; flex-wrap: wrap; gap: 8px; }
+.a3-sign { border: 2px solid var(--line); background: var(--surface); border-radius: 12px; padding: 4px; width: 86px; display: grid; justify-items: center; }
+.a3-sign[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.a3-sign svg { width: 72px; height: auto; }
+.a3-sign small { font-size: 12px; text-align: center; }
+.a3-label { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.a3-codes { display: grid; gap: 6px; }
+.a3-code { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
+.a3-code svg { width: 64px; height: auto; }
+.a3-code input, .a3-host-in { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); min-width: 0; }
+.a3-host-in { width: 100%; font-weight: 700; }
+.a3-host-in.small { font-weight: 400; font-size: 12px; padding: 3px 5px; width: 92px; }
+.panel.side .kf figure { width: 96px; }
+.panel.side .kf figure svg { width: 92px; }
+.a3-ask { display: grid; gap: 8px; }
+.a3-ask .btn { display: grid; gap: 2px; text-align: left; }
+.a3-ask small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.a3-unnamed { font-style: italic; color: var(--muted); }
+.a1-circle { width: 58px; height: 58px; border-radius: 50%; border: 2px dashed var(--accent); background: transparent; padding: 0; transition: background .3s, transform .3s; }
+.a1-circle.on { background: #C9C8C2; border-style: solid; border-color: #A9A7A1; transform: scale(.92); }
+.a1-switched { margin: 0; text-align: center; font-weight: 700; }
 .a1-tap { border: 2px solid var(--line); background: var(--surface); border-radius: 14px; padding: 6px 6px 8px; width: 118px; display: grid; gap: 2px; }
 .a1-tap span { font-size: 13px; font-weight: 700; }
 .a1-beacon { width: min(64vw, 260px); aspect-ratio: 1; margin: 0 auto; border-radius: 48% 52% 55% 45% / 50% 45% 55% 50%; display: grid; place-items: center; animation: blob 7s ease-in-out infinite, float 4.6s ease-in-out infinite; }
@@ -232,15 +257,16 @@ a.btn { color: var(--fg); }
 <div id="v-host" class="view" hidden><div class="wrap" id="hostApp" style="max-width:520px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-screen" class="view" hidden>
   <div class="toolbar">
-    <a class="brand homelink" href="#">Layers of Us</a><a class="btn ghost" href="#portrait" style="text-decoration:none">Make a portrait</a>
+    <span class="brand">Layers of Us</span>
     <button class="btn" id="bTogether" aria-pressed="true">Together</button>
     <button class="btn" id="bShuffle">Shuffle</button>
     <select id="sortSel" aria-label="Sort portraits by question"></select>
     <span class="sep"></span>
-    <button class="btn" id="bPrompt">Next assignment</button>
-    <button class="btn" id="bLift" aria-pressed="false">Lift the code</button>
+    <button class="btn" id="bPrompt" hidden>Next assignment</button>
+    <button class="btn" id="bLift" aria-pressed="false" hidden>Lift the code</button>
     <button class="btn" id="bKey" aria-pressed="false">Key</button>
     <button class="btn" id="bJoin" aria-pressed="false">Let others join</button>
+    <button class="btn" id="bFull" aria-pressed="false">Full screen</button>
     <span class="sep"></span>
     <label><input type="checkbox" id="cbEx" checked> Example portraits</label>
     <span id="ownerTools"></span>
@@ -2561,6 +2587,7 @@ var qrcode = function() {
 
 </script>
 <script src="/activity1.js"></script>
+<script src="/activity3.js"></script>
 <script>
 const JOIN_URL = location.origin + "/";
 function drawQR(id, size) {
@@ -2777,6 +2804,7 @@ function progressHTML(step) {
 }
 function renderPhone() {
   if (S.sent && S.phase === "search" && renderSearchPhone()) return;
+  if (S.sent && S.phase === "lifted" && renderLiftedPhone()) return;
   stopSound();
   const st = S.step, NQ = QUESTIONS.length;
   const me = { answers: S.answers, name: S.name, seed: hashStr(S.name || "me") };
@@ -2864,9 +2892,11 @@ const cards = new Map(); let toolbarBuilt = false, labels = [];
 function buildToolbar() {
   if (toolbarBuilt) { updateToolbar(); return; }
   toolbarBuilt = true;
-  document.getElementById("bTogether").onclick = () => { S.mode = "together"; S.selected = null; S.filter = null; updateToolbar(); renderScreen(); };
+  document.getElementById("bTogether").onclick = () => {
+    if (S.phase === "lifted") { if (host) hostCmd("view", { mode: "together" }); return; } S.mode = "together"; S.selected = null; S.filter = null; updateToolbar(); renderScreen(); };
   document.getElementById("bShuffle").onclick = () => { S.mode = "together"; S.selected = null; S.filter = null; S.order = new Map([...cards.keys()].map(k => [k, Math.random()])); updateToolbar(); renderScreen(); };
-  document.getElementById("sortSel").onchange = (ev) => { S.mode = "sort"; S.sortQ = +ev.target.value; S.selected = null; updateToolbar(); renderScreen(); };
+  document.getElementById("sortSel").onchange = (ev) => {
+    if (S.phase === "lifted") { if (host) hostCmd("view", { mode: "sort", cat: +ev.target.value }); return; } S.mode = "sort"; S.sortQ = +ev.target.value; S.selected = null; updateToolbar(); renderScreen(); };
   document.getElementById("bPrompt").onclick = () => { S.prompt = (S.prompt + 1) % PROMPTS.length; renderBanner(); };
   document.getElementById("bLift").onclick = () => {
     S.lifted = !S.lifted;
@@ -2877,6 +2907,11 @@ function buildToolbar() {
   };
   document.getElementById("bJoin").onclick = () => { if (host) { hostCmd("qr", { on: !S.screenQr }); return; } const jp = document.getElementById("joinPanel"); jp.hidden = !jp.hidden; document.getElementById("bJoin").setAttribute("aria-pressed", !jp.hidden); if (!jp.hidden) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); };
   document.getElementById("joinPanel").onclick = () => { if (host && S.screenQr) { hostCmd("qr", { on: false }); return; } document.getElementById("joinPanel").hidden = true; document.getElementById("bJoin").setAttribute("aria-pressed", false); };
+  document.getElementById("bFull").onclick = () => {
+    const full = !!document.fullscreenElement;
+    try { full ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch (e) {}
+  };
+  document.addEventListener("fullscreenchange", () => { document.getElementById("bFull").setAttribute("aria-pressed", !!document.fullscreenElement); document.getElementById("bFull").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(layoutScreen, 120); });
   document.getElementById("bKey").onclick = () => { S.key = !S.key; updateToolbar(); renderKey(); };
   document.getElementById("cbEx").onchange = (ev) => { S.showEx = ev.target.checked; S.selected = null; renderScreen(); };
   addEventListener("resize", () => { if (!document.getElementById("v-screen").hidden) layoutScreen(); });
@@ -2888,6 +2923,9 @@ function shuffle(a) {
 }
 function updateToolbar() {
   const sel = document.getElementById("sortSel");
+  if (S.phase === "lifted" && S.a3) {
+    sel.innerHTML = `<option value="" disabled ${S.mode === "together" ? "selected" : ""}>Sort by…</option>` + S.a3.cats.map((_, ci) => `<option value="${ci}" ${S.mode === "sort" && S.a3.view.cat === ci ? "selected" : ""}>${esc(catName(ci))}</option>`).join("");
+  } else
   sel.innerHTML = `<option value="" disabled ${S.mode === "together" ? "selected" : ""}>Sort by…</option>` +
     QUESTIONS.map((q, i) => `<option value="${i}" ${S.mode === "sort" && S.sortQ === i ? "selected" : ""}>${S.lifted ? "Layer " + (i + 1) : esc(q.text)}</option>`).join("");
   document.getElementById("bTogether").setAttribute("aria-pressed", S.mode === "together");
@@ -2895,6 +2933,8 @@ function updateToolbar() {
   document.getElementById("bLift").textContent = S.lifted ? "Restore the code" : "Lift the code";
   document.getElementById("bKey").setAttribute("aria-pressed", S.key);
   document.getElementById("bKey").disabled = S.lifted;
+  document.getElementById("cbEx").parentElement.hidden = S.phase && S.phase !== "lobby";
+  document.getElementById("bKey").hidden = S.phase === "lifted";
   renderHostTools();
 }
 function renderHostTools(note) {
@@ -2904,7 +2944,7 @@ function renderHostTools(note) {
     ot.innerHTML = `<button class="btn ghost" id="bHost">Facilitator</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
     document.getElementById("bHost").onclick = askPin;
   } else {
-    ot.innerHTML = `${hostPhaseButtons()}<button class="btn ghost" id="bClear">Delete all</button><button class="btn ghost" id="bLock">Lock</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
+    ot.innerHTML = `${hostPhaseButtons()}<button class="btn ghost" id="bClear">Delete all</button><button class="btn ghost" id="bLock" title="Hide the facilitator buttons on this screen">Log out</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
     bindHostPhaseButtons(ot);
     document.getElementById("bClear").onclick = askClear;
     document.getElementById("bLock").onclick = () => { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} renderHostTools(); };
@@ -2927,8 +2967,8 @@ function askClear() {
 }
 function visible() {
   const list = [];
-  for (const [k, p] of S.live) list.push({ key: "live-" + k, seed: hashStr(k), ...p });
-  if (S.showEx && S.phase !== "search") list.push(...EXAMPLES);
+  for (const [k, p] of S.live) list.push({ key: "live-" + k, seed: hashStr(k), ...p, answers: S.phase === "lifted" ? liftedAnswers(k) : p.answers });
+  if (S.showEx && S.phase === "lobby") list.push(...EXAMPLES);
   return list;
 }
 function renderScreen() {
@@ -2941,12 +2981,26 @@ function renderScreen() {
       el.onclick = () => { if (el._dragged) { el._dragged = false; return; } S.selected = S.selected === p.key ? null : p.key; S.filter = null; renderKeyState(); drawThreads(); };
       el.onpointerdown = (ev) => {
         const st = stage.getBoundingClientRect(), p0 = el._pos; if (!p0) return;
-        const sx = ev.clientX, sy = ev.clientY; let moving = false;
+        const sx = ev.clientX, sy = ev.clientY; let moving = false, lastIdx = -1;
+        const slots0 = S.slots.slice(), keys0 = S.slotKeys.slice();
         const move = (e) => {
           const dx = e.clientX - sx, dy = e.clientY - sy;
           if (!moving && Math.hypot(dx, dy) < 6) return;
           moving = true; el._dragged = true; el.classList.add("dragging");
           el.style.transform = `translate(${p0.x + p0.s * .05 + dx}px, ${p0.y + dy}px)`;
+          if (S.mode === "together" && slots0.length) {
+            // the others step aside to make room for the portrait you hold, and slide back when you move on
+            const cx = p0.x + dx + p0.s / 2, cy = p0.y + dy + p0.s * R_CARD / 2;
+            let idx = 0, bd = Infinity;
+            slots0.forEach((sl, i) => { const d = Math.hypot(sl.x + sl.s / 2 - cx, sl.y + sl.s * R_CARD / 2 - cy); if (d < bd) { bd = d; idx = i; } });
+            if (idx !== lastIdx) {
+              lastIdx = idx;
+              const keys = keys0.filter(k => k !== el.dataset.key); keys.splice(idx, 0, el.dataset.key);
+              keys.forEach((k, i) => { if (k === el.dataset.key) return; const c = cards.get(k), sl = slots0[i]; if (c && sl) { c.style.transform = `translate(${sl.x + sl.s * .05}px, ${sl.y}px)`; } });
+              drawLinks();
+            }
+          }
+          paintLinks();
         };
         const up = (e) => {
           removeEventListener("pointermove", move); removeEventListener("pointerup", up);
@@ -2981,13 +3035,13 @@ function renderScreen() {
 }
 function layoutScreen() {
   // during the search the assignment sits on top of the screen: keep the portraits below it
-  const ban = document.getElementById("a1Banner"), topPad = S.phase === "search" && ban && !ban.hidden ? ban.offsetHeight + 18 : 0;
+  const ban = document.getElementById("a1Banner"), topPad = (S.phase === "search" || S.phase === "lifted") && ban && !ban.hidden ? ban.offsetHeight + 18 : 0;
   const W = stage.clientWidth, H = stage.clientHeight - topPad; if (!W || H <= 0) return;
   const ord = (k) => S.order.has(k) ? S.order.get(k) : 2 + parseInt(k.replace(/\D/g, "") || "0", 10) / 1e6;
   let items = [...cards.values()].map(el => el._p).sort((a, b) => (ord(a.key) - ord(b.key)) || (a.key < b.key ? -1 : 1));
   if (S.phase === "search" && S.mode === "together") items = searchArrange(items);
   // rows get extra room during the search, for the group names under the portraits
-  const R = S.phase === "search" ? 1.08 : 82 / 100, pad = 0.9;
+  const R = S.phase === "search" ? 1.08 : S.phase === "lifted" ? 0.95 : 82 / 100, pad = 0.9;
   labels.forEach(l => l.remove()); labels = [];
   const pos = new Map();
   if (S.mode === "together") {
@@ -2997,8 +3051,9 @@ function layoutScreen() {
     S.slots = []; S.slotKeys = [];
     items.forEach((p, i) => { const sl = { x: offX + (i % best.c) * s, y: offY + Math.floor(i / best.c) * s * R, s }; pos.set(p.key, sl); S.slots.push(sl); S.slotKeys.push(p.key); });
   } else {
-    const q = QUESTIONS[S.sortQ], k = q.options.length;
-    const groups = q.options.map((_, i) => items.filter(p => p.answers[S.sortQ] === i));
+    const q = QUESTIONS[S.sortQ];
+    const sg = S.phase === "lifted" && S.a3 ? a3SortGroups(items) : { groups: q.options.map((_, i) => items.filter(p => p.answers[S.sortQ] === i)), names: q.options.map(esc) };
+    const groups = sg.groups, k = groups.length;
     const labelH = 64, gapX = 18, minW = Math.min(150, (W - gapX * (k - 1)) / k);
     const fits = (s) => {
       const rows = Math.max(1, Math.floor((H - labelH) / (s * R)));
@@ -3015,7 +3070,7 @@ function layoutScreen() {
       const lab = document.createElement("div");
       lab.className = "glabel" + (g.length ? "" : " empty");
       lab.style.cssText = `left:${x}px;top:${topPad}px;width:${w}px`;
-      const name = S.lifted ? "Group " + String.fromCharCode(65 + gi) : esc(q.options[gi]);
+      const name = sg.names[gi];
       lab.innerHTML = `${name}<small>${g.length ? g.length + (g.length === 1 ? " person" : " people") : "nobody"}</small>`;
       stage.appendChild(lab); labels.push(lab);
       x += w + gapX;
@@ -3067,14 +3122,16 @@ function renderKeyState() {
   document.querySelectorAll("#keyPanel .kf").forEach(b => b.setAttribute("aria-pressed", !!S.filter && S.filter.q === +b.dataset.q && S.filter.o === +b.dataset.o));
 }
 function renderKey() {
+  if (S.phase === "lifted" && S.a3) { renderKeyLifted(); layoutScreen(); return; }
   const k = document.getElementById("keyPanel");
   const side = S.key && !S.lifted && innerWidth > 900;
   stage.style.marginRight = side ? `calc(${Math.min(420, Math.round(innerWidth * .32))}px + 32px)` : "";
+  document.getElementById("stageWrap").style.setProperty("--side", side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "0px");
   if (!S.key || S.lifted) { k.hidden = true; layoutScreen(); return; }
   const base = QUESTIONS.map(() => null);
-  k.innerHTML = `<h3>How to read a portrait</h3><p class="key-tip">Click an answer to see who gave it.</p>` + QUESTIONS.map((q, qi) => `<div class="key-row"><b>${esc(q.layer[0].toUpperCase() + q.layer.slice(1))}</b><span class="q">${esc(q.text)}</span><div class="minis">` +
+  k.innerHTML = `<h3>How to read a portrait</h3>` + QUESTIONS.map((q, qi) => `<div class="key-row"><b>${esc(q.text)}</b><div class="minis">` +
     q.options.map((o, oi) => { const a = base.slice(); a[qi] = oi; if (qi === 6) a[1] = 0; if (qi === 7) a[2] = 0; return `<button class="kf" data-q="${qi}" data-o="${oi}" aria-pressed="false"><figure>${portraitSVG({ answers: a, sign: null }, identity, { static: true, label: o })}<figcaption>${esc(o)}</figcaption></figure></button>`; }).join("") +
-    `</div></div>`).join("") + `<div class="key-row"><b>The name around the head</b><span class="q">Chosen by each person: a first name or a nickname.</span></div>`;
+    `</div></div>`).join("");
   k.hidden = false; k.classList.toggle("side", side);
   k.querySelectorAll(".kf").forEach(b => b.onclick = () => {
     const q = +b.dataset.q, o = +b.dataset.o;
@@ -3107,7 +3164,8 @@ function connect() {
       for (const [id, p] of Object.entries(d.participants || {})) { const v = validPortrait(p); if (v) m.set(id, v); }
       S.live = m; hasPin = !!d.hasPin; onlineIds = new Set(d.online || []);
       const before = myGroup && S.groups ? JSON.stringify((myGroup() || {}).members || []) : "";
-      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [] });
+      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null });
+      applyA3View();
       if (before !== JSON.stringify((myGroup() || {}).members || [])) retune();
       const mine = m.has(myId);
       if (mine && !S.sent) { S.sent = true; S.sharing = false; saveDraft(); }
@@ -3119,8 +3177,8 @@ function connect() {
       if (d.ok) { host = true; try { localStorage.setItem("lou-pin", hostPin); } catch (e) {} }
       else if (!d.keep) { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} }
       if (!d.ok && d.keep) { host = true; }
-      renderHostTools(d.message || (d.ok ? "" : "Wrong PIN."));
-      hostNote = d.message || (d.ok ? "" : "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost();
+      renderHostTools(d.ok ? "" : (d.message || "Wrong PIN."));
+      hostNote = d.ok ? "" : (d.message || "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost();
     }
     if (d.t === "error") msg(d.message);
     if (d.t === "ping") { const el = cards.get("live-" + d.id); if (el) { el.classList.remove("ping"); void el.offsetWidth; el.classList.add("ping"); setTimeout(() => el.classList.remove("ping"), 1700); } }

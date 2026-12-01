@@ -4,8 +4,8 @@
 
 const GROUP_COLORS = ["#E07A5F", "#3D8B8A", "#E9B44C", "#7B6BB0", "#5A9E5B", "#D96C9B", "#4F7CB8", "#B5813B"];
 const A1_TEXT = {
-  title: "Somewhere in this room, your portrait has a few distant relatives.",
-  body: "Find them. Then take a moment together: where do your layers meet, and where do they part ways? Choose a name for your group, one that holds all of you.",
+  title: "Somewhere in this room, portrait-relatives are to be found.",
+  body: "Search for them. Take a moment together and choose a name that holds all of you.",
   done: "You found each other.",
   doneBody: "Look closely at your portraits. What do you share? What surprises you? Give your group a name that holds all of you.",
 };
@@ -30,38 +30,40 @@ function renderSearchPhone() {
   const mine = componentOf(g, myId);
   const portrait = (id, opt = {}) => portraitSVG({ ...S.live.get(id), seed: hashStr(id) }, identity, { label: nameOf(id), ...opt });
   const late = (S.late || []).includes(myId);
-  let h = `<div class="ph-top"><span class="homelink">Layers of Us</span><span>Round ${S.round}</span></div>`;
+  let h = `<div class="ph-top"><span class="homelink">Layers of Us</span></div>`;
 
   if (late) {
     stopSound();
     h += `<h2 style="font-size:32px">You are here!</h2>
-      <p class="ph-text">You joined while the others were already searching. This is your group: ${esc(g.name || g.placeholder)}.</p>
-      <div class="a1-collection">${g.members.filter(x => x !== myId).map(id => `<figure>${portrait(id)}</figure>`).join("")}</div>
+      <p class="ph-text">You joined while the others were already searching. Look for your group on the shared screen.</p>
       <div class="ph-actions"><button class="btn primary" id="aJoined">I found my group</button></div>`;
   } else if (g.complete) {
     stopSound();
     h += `<h2 style="font-size:30px">${A1_TEXT.done}</h2>
       <p class="ph-text">${A1_TEXT.doneBody}</p>
-      <div class="a1-collection all">${g.members.map(id => `<figure>${portrait(id)}</figure>`).join("")}</div>
+      <div class="a1-collection all">${g.members.map(id => `<figure class="pop">${portrait(id)}</figure>`).join("")}</div>
       ${g.name ? `<p class="a1-name">${esc(g.name)}</p><p class="ph-text">${g.nameBy && g.nameBy !== myId ? "Named by " + esc(nameOf(g.nameBy)) + ". " : ""}Everyone in the group can change it.</p>` : ""}
       <div class="a1-namebox"><input class="name-in" id="aName" maxlength="40" autocomplete="off" placeholder="${esc(g.placeholder)}" value="${esc(g.name || "")}"><button class="btn primary" id="aNameOk">${g.name ? "Change the name" : "This is our name"}</button></div>`;
   } else {
     const others = g.members.filter(x => x !== myId), found = others.filter(x => mine.has(x)), missing = others.filter(x => !mine.has(x));
     const visual = searchByAll(g);
-    const proposal = g.proposal && g.proposal.by !== myId && a1Dismissed !== g.proposal.at ? g.proposal : null;
+    const proposal = !visual && g.proposal && g.proposal.by !== myId && a1Dismissed !== g.proposal.at ? g.proposal : null;
     h += `<h2 style="font-size:24px">${A1_TEXT.title}</h2><p class="ph-text">${A1_TEXT.body}</p>`;
-    h += `<div class="a1-collection">${found.map(id => `<figure class="pop">${portrait(id)}</figure>`).join("")}${missing.map(() => `<figure class="ghost"><span></span></figure>`).join("")}</div>`;
-    if (proposal) h += `<div class="a1-proposal"><p><b>${esc(nameOf(proposal.by))}</b> suggests searching by sight instead of sound.</p><div class="ph-actions"><button class="btn primary" id="aYes">Yes, let's look</button><button class="btn" id="aNo">Keep listening</button></div></div>`;
     if (visual) {
       stopSound();
-      h += `<div class="a1-beacon" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true" style="color:#fff">${signShape(gi % 8, 12, 12, 7)}</svg></div>
-        <p class="ph-text">Hold your phone up high and look for this sign. Found someone? Tap their portrait.</p>
-        <div class="a1-collection tap">${missing.map(id => `<button class="a1-tap" data-id="${id}">${portrait(id)}<span>I found you</span></button>`).join("")}</div>`;
+      // by sight: tap an empty circle for every group mate you find; the portraits appear when the group is complete
+      const taps = Math.min(others.length, (g.taps && g.taps[myId]) || 0);
+      h += `<p class="a1-switched">${g.visual && !S.allVisual ? "Your group decided to find each other by sight." : "Everyone searches by sight now."} Look for this sign in others!</p>
+        <div class="a1-beacon" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true" style="color:#fff">${signShape(gi % 8, 12, 12, 7)}</svg></div>
+        <p class="ph-text" style="text-align:center">Found someone? Tap a circle.</p>
+        <div class="a1-collection">${others.map((_, i) => `<button class="a1-circle ${i < taps ? "on" : ""}" ${i < taps ? "disabled" : ""} aria-label="${i < taps ? "Found" : "Tap when you found someone"}"></button>`).join("")}</div>`;
     } else {
+      h += `<div class="a1-collection">${found.map(id => `<figure class="pop">${portrait(id)}</figure>`).join("")}${missing.map(() => `<figure class="ghost"><span></span></figure>`).join("")}</div>`;
+      if (proposal) h += `<div class="a1-proposal"><p><b>One of yours cannot hear!</b></p><div class="ph-actions"><button class="btn primary" id="aYes">Let's search by sight</button><button class="btn" id="aNo">Try a bit longer</button></div></div>`;
       h += `<div class="bubble-wrap" aria-hidden="true"><div class="bubble" id="aBubble"></div></div>`;
-      if (!sound.on) h += `<div class="ph-actions"><button class="btn primary" id="aListen">Start searching</button></div><p class="ph-text">Your phone will ask to use the microphone. It sends and hears tones too high for most people to hear.</p>`;
-      else h += `<p class="ph-text" id="aHint">Walk around. The bubble grows and warms up as you come closer to someone of your group.</p>`;
-      h += `<div class="ph-actions"><button class="btn ghost" id="aPropose" ${g.proposal && g.proposal.by === myId ? "disabled" : ""}>${g.proposal && g.proposal.by === myId ? "Waiting for your group to agree…" : "My phone can't hear the others well. Let's search by sight"}</button></div>`;
+      if (!sound.on) h += `<div class="ph-actions"><button class="btn primary" id="aListen">Start searching</button></div>`;
+      const waiting = g.proposal && g.proposal.by === myId;
+      h += `<div class="ph-actions"><button class="btn ghost" id="aPropose" ${waiting ? "disabled" : ""}>${waiting ? "Waiting for your group to agree…" : "My phone is a bit confused. Let's search by sight."}</button></div>`;
     }
   }
   // keep what someone is typing when the screen refreshes
@@ -74,7 +76,7 @@ function renderSearchPhone() {
   on("aPropose", () => send({ t: "propose-visual", id: myId }));
   on("aYes", () => send({ t: "answer-visual", id: myId, yes: true }));
   on("aNo", () => { a1Dismissed = g.proposal && g.proposal.at; renderPhone(); });
-  phone.querySelectorAll(".a1-tap").forEach(b => b.onclick = () => send({ t: "found", id: myId, other: b.dataset.id }));
+  phone.querySelectorAll(".a1-circle:not(.on)").forEach(b => b.onclick = () => { b.classList.add("on"); b.disabled = true; send({ t: "tap", id: myId }); });
   const nameIn = document.getElementById("aName");
   const saveName = () => { const v = nameIn.value.trim(); if (v) send({ t: "group-name", id: myId, name: v }); };
   on("aNameOk", saveName); if (nameIn) nameIn.onkeydown = (e) => { if (e.key === "Enter") saveName(); };
@@ -82,8 +84,9 @@ function renderSearchPhone() {
 }
 
 /* ---------- sound: three inaudible tones per phone, shared measurements ---------- */
-// Group g, member m sends three tones spread over 17.4–19.6 kHz; neighbours sit at least 18 Hz apart.
-const a1Tones = (g, m) => [0, 1, 2].map(k => 17400 + k * 730 + (g % 8) * 90 + m * 18);
+// Member m of group g sends two tones (17.4–19.4 kHz). Group mates sit 200 Hz or more apart, so a phone's own
+// loud tone never spills into the tone it listens for. Different groups sit close together: they are never compared.
+const a1Tones = (g, m) => [0, 1].map(k => 17400 + k * 1100 + m * 200 + (g % 8) * 22);
 const sound = { on: false, ctx: null, oscs: [], gain: null, analyser: null, data: null, stream: null, raf: 0, heard: {}, hold: [], smooth: 0, warmth: 0, hotSince: {}, lastSend: 0 };
 async function startSound() {
   if (sound.on) return;
@@ -95,7 +98,7 @@ async function startSound() {
     try { sound.ctx = st.sampleRate ? new AC({ sampleRate: st.sampleRate }) : new AC(); } catch (e) { sound.ctx = new AC(); }
     await sound.ctx.resume();
     sound.gain = sound.ctx.createGain(); sound.gain.gain.value = 0; sound.gain.connect(sound.ctx.destination);
-    sound.oscs = [0, 1, 2].map(() => { const o = sound.ctx.createOscillator(), og = sound.ctx.createGain(); og.gain.value = 1 / 3; o.connect(og).connect(sound.gain); o.start(); return o; });
+    sound.oscs = [0, 1].map(() => { const o = sound.ctx.createOscillator(), og = sound.ctx.createGain(); og.gain.value = 1 / 2; o.connect(og).connect(sound.gain); o.start(); return o; });
     sound.gain.gain.setTargetAtTime(0.85, sound.ctx.currentTime, 0.6);
     const src = sound.ctx.createMediaStreamSource(sound.stream);
     sound.analyser = sound.ctx.createAnalyser(); sound.analyser.fftSize = 16384; sound.analyser.smoothingTimeConstant = 0.5;
@@ -129,7 +132,7 @@ function snrAtA1(f) {
   return Math.max(0, peak - side[Math.floor(side.length / 2)]);
 }
 function snrOf(g, m) {
-  const p = a1Tones(g, m).reduce((a, f) => a + Math.pow(10, snrAtA1(f) / 10), 0) / 3;
+  const p = a1Tones(g, m).reduce((a, f) => a + Math.pow(10, snrAtA1(f) / 10), 0) / 2;
   return Math.max(0, 10 * Math.log10(p));
 }
 function soundLoop() {
@@ -147,7 +150,7 @@ function soundLoop() {
     if (!mine.has(id)) {
       best = Math.max(best, link);
       // found: close together for a moment
-      if (link >= S.foundDb) { sound.hotSince[id] ||= now; if (now - sound.hotSince[id] > 1200) { send({ t: "found", id: myId, other: id }); sound.hotSince[id] = now + 5000; } }
+      if (link >= S.foundDb) { sound.hotSince[id] ||= now; if (now - sound.hotSince[id] > 2000) { send({ t: "found", id: myId, other: id }); sound.hotSince[id] = now + 5000; } }
       else delete sound.hotSince[id];
     }
   });
@@ -201,7 +204,7 @@ function drawLinks() {
 function paintLinks() {
   const svg = document.getElementById("links"); if (!svg) return;
   svg.innerHTML = "";
-  if (S.phase !== "search" && !(S.history || []).length) return;
+  if (S.phase !== "search") return;
   const st = stage.getBoundingClientRect();
   const center = (id) => { const el = cards.get("live-" + id); if (!el) return null; const b = el.getBoundingClientRect(); return [b.left - st.left + b.width / 2, b.top - st.top + b.width * 0.45]; };
   const line = (a, b, cls) => { const p = center(a), q = center(b); if (!p || !q) return; const l = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -239,9 +242,9 @@ function renderGroupLabels() {
 }
 function a1Banner() {
   const b = document.getElementById("a1Banner"); if (!b) return;
+  if (S.phase === "lifted") { b.innerHTML = `<strong>${A3_TEXT.title}</strong><span>${A3_TEXT.body}</span>`; b.hidden = false; return; }
   if (S.phase !== "search") { b.hidden = true; return; }
-  const total = (S.groups || []).length, done = (S.groups || []).filter(g => g.complete).length;
-  b.innerHTML = `<strong>${A1_TEXT.title}</strong><span>${A1_TEXT.body}</span><small>Round ${S.round} · ${done} of ${total} groups found each other${S.allVisual ? " · everyone searches by sight" : ""}</small>`;
+  b.innerHTML = `<strong>${A1_TEXT.title}</strong><span>${A1_TEXT.body}</span>`;
   b.hidden = false;
 }
 
@@ -249,7 +252,8 @@ function a1Banner() {
 function hostCmd(cmd, extra = {}) { if (!send({ t: "host", cmd, pin: hostPin, ...extra })) renderHostTools("No connection right now."); }
 function hostPhaseButtons() {
   if (S.phase === "search") return `<button class="btn primary" id="hNewRound">New round</button><button class="btn ghost" id="hVisual" aria-pressed="${S.allVisual}">Everyone by sight</button><button class="btn ghost" id="hEnd">Back to all portraits</button>`;
-  return `<button class="btn primary" id="hStart">${S.round ? "Find each other again" : "Find each other"}</button>`;
+  if (S.phase === "lifted") return `<button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button>`;
+  return `<button class="btn primary" id="hStart">${S.round ? "Find each other again" : "Find each other"}</button>${S.round ? `<button class="btn" id="hLift">Lift the code</button>` : ""}`;
 }
 function bindHostPhaseButtons(root) {
   const on = (id, f) => { const el = root.querySelector("#" + id); if (el) el.onclick = f; };
@@ -257,6 +261,9 @@ function bindHostPhaseButtons(root) {
   on("hNewRound", () => hostCmd("new-round"));
   on("hVisual", () => hostCmd("all-visual"));
   on("hEnd", () => hostCmd("end-search"));
+  on("hLift", () => hostCmd("lift"));
+  on("hUnlift", () => hostCmd("unlift"));
+  on("hFree", () => hostCmd("free-roles"));
 }
 
 /* ---------- the facilitator's remote on a phone: /host ---------- */
@@ -273,14 +280,14 @@ function renderHost() {
   }
   const groups = S.groups || [], done = groups.filter(g => g.complete).length;
   el.innerHTML = `<div class="ph-top"><span class="homelink">Facilitator</span><span>${S.live.size} portraits · ${onlineIds.size} phones online</span></div>
-    <div class="host-card"><b>${S.phase === "search" ? `Round ${S.round}: finding each other` : "All portraits"}</b>
+    <div class="host-card"><b>${S.phase === "search" ? `Round ${S.round}: finding each other` : S.phase === "lifted" ? "The code is lifted" : "All portraits"}</b>
       ${S.phase === "search" ? `<p class="ph-text">${done} of ${groups.length} groups have found each other.</p><ul class="host-groups">${groups.map(g => `<li><span class="dot" style="background:${GROUP_COLORS[groupIndex(g) % 8]}"></span>${esc(g.name || g.placeholder)} <small>${g.members.map(nameOf).map(esc).join(", ")}${g.complete ? " · complete" : ""}${g.visual ? " · by sight" : ""}</small></li>`).join("")}</ul>` : ""}
       <div class="host-buttons">${hostPhaseButtons()}</div></div>
     <div class="host-card"><b>Shared screen</b><div class="host-buttons"><button class="btn" id="hQr" aria-pressed="${S.screenQr}">${S.screenQr ? "Hide the join code" : "Let others join"}</button></div></div>
     <div class="host-card"><b>Sound</b><label class="ph-text">A pair counts as found when their tones are this loud (dB above the noise): <b id="hDbVal">${S.foundDb}</b>
       <input type="range" id="hDb" min="15" max="55" value="${S.foundDb}"></label><p class="ph-text">Lower it if people stand together but are not found; raise it if people are found too far apart.</p></div>
     ${hostNote ? `<div class="status">${esc(hostNote)}</div>` : ""}
-    <div class="host-card"><b>After the workshop</b><div class="host-buttons"><button class="btn ghost" id="hClear">Delete everything</button><button class="btn ghost" id="hLock">Lock this phone</button></div></div>`;
+    <div class="host-card"><b>After the workshop</b><div class="host-buttons"><button class="btn ghost" id="hClear">Delete everything</button><button class="btn ghost" id="hLock">Log out on this phone</button></div></div>`;
   bindHostPhaseButtons(el);
   const on = (id, f) => { const x = document.getElementById(id); if (x) x.onclick = f; };
   on("hQr", () => hostCmd("qr", { on: !S.screenQr }));

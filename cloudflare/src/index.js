@@ -6,6 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import app from "../public/app.html";
 import tone from "../public/tone/index.html";
 import activity1 from "../public/activity1.txt";
+import activity3 from "../public/activity3.txt";
 
 const html = (body) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
 
@@ -77,12 +78,28 @@ function complete(g) {
   return g.members.every(m => seen.has(m));
 }
 
+// ---- activity 3: the code is lifted ----
+// Four categories stay: the white signs (from "ideas", layer 0), the loops (layer 1), the strokes (layer 2)
+// and the coloured stroke (layer 3). Each gets 2 or 3 codes, dealt out at random so every code is shared by at least two people.
+const A3_CATS = [{ layer: 0, variants: 6, codes: 3 }, { layer: 1, variants: 4, codes: 3 }, { layer: 2, variants: 2, codes: 2 }, { layer: 3, variants: 5, codes: 3 }];
+const ROLES = ["key", "sort", "label"];
+function shuffled(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function liftCode(ids) {
+  const cats = A3_CATS.map(c => {
+    const k = Math.max(1, Math.min(c.codes, Math.floor(ids.length / 2)));
+    return { layer: c.layer, codes: shuffled([...Array(c.variants).keys()]).slice(0, k) };
+  });
+  const codes = Object.fromEntries(ids.map(id => [id, []]));
+  cats.forEach((c, ci) => shuffled(ids).forEach((id, i) => { codes[id][ci] = i % c.codes.length; }));
+  return { cats, codes, labels: { cats: cats.map(() => ""), codes: cats.map(c => c.codes.map(() => "")) }, roles: { key: null, sort: null, label: null }, req: {}, view: { mode: "together", cat: 0, filter: null } };
+}
+
 export class Workshop extends DurableObject {
   async load() {
     if (!this.state) this.state = (await this.ctx.storage.get("state")) || {};
     const s = this.state;
     s.participants ||= {}; s.phase ||= "lobby"; s.round ||= 0; s.groups ||= []; s.history ||= []; s.screen ||= { qr: false }; s.allVisual ||= false;
-    s.foundDb ??= 30; s.late ||= [];
+    s.foundDb ??= 30; s.late ||= []; s.a3 ||= null;
     return s;
   }
   async save() { await this.ctx.storage.put("state", this.state); }
@@ -96,7 +113,7 @@ export class Workshop extends DurableObject {
     return {
       t: "state", phase: s.phase, round: s.round, participants: s.participants, online: this.online(), hasPin: !!s.pin,
       groups: s.groups.map(g => ({ ...g, complete: complete(g) })), history: s.history, screen: s.screen, allVisual: s.allVisual,
-      foundDb: s.foundDb, late: s.late,
+      foundDb: s.foundDb, late: s.late, a3: s.a3,
     };
   }
   broadcast() {
@@ -145,6 +162,7 @@ export class Workshop extends DurableObject {
       if (!ok || !name) return reply({ t: "error", message: "That portrait is incomplete." });
       s.participants[me] = { name, answers: m.answers, at: s.participants[me]?.at || Date.now() };
       this.placeLate(me);
+      if (s.phase === "lifted" && s.a3 && !s.a3.codes[me]) s.a3.codes[me] = s.a3.cats.map(c => Math.floor(Math.random() * c.codes.length));
       await this.save(); this.broadcast(); return;
     }
     if (m.t === "withdraw" && me) {
@@ -173,6 +191,13 @@ export class Workshop extends DurableObject {
       if (!g.found.some(([a, b]) => pairKey(a, b) === pairKey(me, m.other))) { g.found.push([me, m.other]); await this.save(); this.broadcast(); }
       return;
     }
+    // searching by sight: every tap on an empty circle means "I found one of you"; who taps all circles completes the group
+    if (m.t === "tap" && me) {
+      const g = groupOf(s, me); if (!g) return;
+      g.taps ||= {}; g.taps[me] = Math.min(g.members.length - 1, (g.taps[me] || 0) + 1);
+      if (g.taps[me] >= g.members.length - 1) for (const other of g.members) if (other !== me && !g.found.some(([a, b]) => pairKey(a, b) === pairKey(me, other))) g.found.push([me, other]);
+      await this.save(); this.broadcast(); return;
+    }
     if (m.t === "joined" && me) {
       // a late arrival found their group
       s.late = s.late.filter(x => x !== me);
@@ -194,6 +219,38 @@ export class Workshop extends DurableObject {
       g.name = String(m.name || "").replace(/[<>&"]/g, "").trim().slice(0, 40); g.nameBy = me;
       await this.save(); this.broadcast(); return;
     }
+    // activity 3: roles. Who holds a role controls that part of the shared screen.
+    if (s.phase === "lifted" && s.a3) {
+      const a3 = s.a3, role = ROLES.includes(m.role) ? m.role : null;
+      if (m.t === "role-claim" && me && role) {
+        const holder = a3.roles[role], r = a3.req[role];
+        // free, or the holder said "one moment" and that moment has passed, or the holder did not answer for 20 seconds
+        const due = r && r.by === me && Date.now() >= (r.until || r.at + 20000);
+        if (!holder || holder === me || due) { a3.roles[role] = me; delete a3.req[role]; }
+        else if (!r || r.by !== me) a3.req[role] = { by: me, at: Date.now() };
+        await this.save(); this.broadcast(); return;
+      }
+      if (m.t === "role-answer" && me && role && a3.roles[role] === me && a3.req[role]) {
+        if (m.give) { a3.roles[role] = a3.req[role].by; delete a3.req[role]; }
+        else a3.req[role].until = Date.now() + 30000;
+        await this.save(); this.broadcast(); return;
+      }
+      if (m.t === "role-release" && me && role && a3.roles[role] === me) {
+        a3.roles[role] = a3.req[role] ? a3.req[role].by : null; delete a3.req[role];
+        await this.save(); this.broadcast(); return;
+      }
+      if (m.t === "view" && me && (a3.roles.key === me || a3.roles.sort === me)) {
+        if (a3.roles.sort === me && (m.mode === "together" || m.mode === "sort")) { a3.view.mode = m.mode; a3.view.cat = Math.max(0, Math.min(3, m.cat | 0)); }
+        if (a3.roles.key === me && "filter" in m) a3.view.filter = m.filter && Number.isInteger(m.filter.cat) && Number.isInteger(m.filter.code) ? { cat: m.filter.cat, code: m.filter.code } : null;
+        await this.save(); this.broadcast(); return;
+      }
+      if (m.t === "label" && me && a3.roles.label === me) {
+        const text = String(m.text || "").replace(/[<>&"]/g, "").trim().slice(0, 40), c = m.cat | 0;
+        if (c < 0 || c > 3) return;
+        if (m.code == null || m.code < 0) a3.labels.cats[c] = text; else if (a3.labels.codes[c] && m.code < a3.labels.codes[c].length) a3.labels.codes[c][m.code] = text;
+        await this.save(); this.broadcast(); return;
+      }
+    }
     if (m.t === "host") {
       // the facilitator: the first PIN that is set becomes the PIN; every host command needs it
       if (m.cmd === "setpin") {
@@ -213,6 +270,24 @@ export class Workshop extends DurableObject {
       }
       if (m.cmd === "all-visual") { s.allVisual = !s.allVisual; return done(s.allVisual ? "Everyone searches by sight now." : "Groups choose for themselves again."); }
       if (m.cmd === "end-search") { s.phase = "lobby"; return done("Back to all portraits."); }
+      if (m.cmd === "lift") {
+        const ids = Object.keys(s.participants);
+        if (ids.length < 2) return reply({ t: "host", ok: false, keep: true, message: "At least two portraits are needed." });
+        s.phase = "lifted"; s.a3 = liftCode(ids); return done();
+      }
+      if (m.cmd === "unlift") { s.phase = "lobby"; return done(); }
+      // the facilitator can steer the screen and write labels at any time
+      if (m.cmd === "view" && s.a3) {
+        if (m.mode === "together" || m.mode === "sort") { s.a3.view.mode = m.mode; s.a3.view.cat = Math.max(0, Math.min(3, m.cat | 0)); }
+        if ("filter" in m) s.a3.view.filter = m.filter && Number.isInteger(m.filter.cat) ? { cat: m.filter.cat, code: m.filter.code | 0 } : null;
+        return done();
+      }
+      if (m.cmd === "label" && s.a3) {
+        const text = String(m.text || "").replace(/[<>&"]/g, "").trim().slice(0, 40), c = m.cat | 0;
+        if (m.code == null || m.code < 0) s.a3.labels.cats[c] = text; else if (s.a3.labels.codes[c]) s.a3.labels.codes[c][m.code] = text;
+        return done();
+      }
+      if (m.cmd === "free-roles" && s.a3) { s.a3.roles = { key: null, sort: null, label: null }; s.a3.req = {}; return done(); }
       if (m.cmd === "qr") { s.screen.qr = !!m.on; return done(); }
       if (m.cmd === "found-db" && Number.isFinite(+m.value)) { s.foundDb = Math.max(10, Math.min(60, +m.value)); return done(); }
       return;
@@ -234,6 +309,7 @@ export default {
     if (url.pathname === "/tone") return Response.redirect(url.origin + "/tone/", 301);
     if (url.pathname === "/tone/") return html(tone);
     if (url.pathname === "/activity1.js") return new Response(activity1, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
+    if (url.pathname === "/activity3.js") return new Response(activity3, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
     if (url.pathname === "/" || url.pathname === "/screen" || url.pathname === "/host") return html(app);
     return new Response("Not found", { status: 404 });
   },
