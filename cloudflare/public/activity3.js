@@ -7,7 +7,7 @@ const A3_TEXT = {
   body: "The signs no longer mean what they meant before.<br>Together, give new meaning to your togetherness: name every category, and every sign within it.",
 };
 const A3_ROLES = {
-  key: { ask: "Let me steer the key", title: "You steer the key", help: "Tap a sign: the portraits that carry it light up on the shared screen. Tap it again to let go." },
+  key: { ask: "Let me steer the filter", title: "You steer the filter", help: "Tap a sign: the portraits that carry it light up on the shared screen. Tap it again to let go." },
   sort: { ask: "Let me sort the portraits", title: "You sort the portraits", help: "Choose how the shared screen groups the portraits." },
   label: { ask: "Let me name the signs", title: "You name the signs", help: "Write what the group decides. Every name appears on the shared screen." },
 };
@@ -24,11 +24,13 @@ function liftedAnswers(id) {
 function signMini(ci, j, opt = {}) {
   const cat = S.a3.cats[ci], a = Array(QUESTIONS.length).fill(null);
   a[cat.layer] = cat.codes[j];
-  return portraitSVG({ answers: a, name: "", seed: 11 + ci * 7 + j }, identity, { static: true, label: codeName(ci, j), ...opt }).replace('viewBox="0 6 100 82"', 'viewBox="14 14 92 70"');
+  return portraitSVG({ answers: a, name: "", seed: 11 + ci * 7 + j }, identity, { static: true, noFace: true, label: codeName(ci, j), ...opt }).replace('viewBox="0 6 100 82"', `viewBox="${KEY_REGIONS[cat.layer]}"`);
 }
 // the shared screen follows the view that the role holders (or the facilitator) choose
 function applyA3View() {
-  if (S.phase !== "lifted" || !S.a3) return;
+  // leaving activity 3: its filter and sorting do not stay behind on the shared screen
+  if (S.phase !== "lifted" || !S.a3) { if (S._wasLifted) { S._wasLifted = false; S.filter = null; S.mode = "together"; } return; }
+  S._wasLifted = true;
   const v = S.a3.view, layer = S.a3.cats[v.cat].layer;
   S.mode = v.mode; S.sortQ = layer; S.selected = null;
   S.filter = v.filter ? { q: S.a3.cats[v.filter.cat].layer, o: S.a3.cats[v.filter.cat].codes[v.filter.code] } : null;
@@ -41,7 +43,7 @@ function renderLiftedPhone() {
   stopSound();
   const a3 = S.a3, holds = Object.keys(a3.roles).filter(r => a3.roles[r] === myId);
   const me = { answers: liftedAnswers(myId), name: (S.live.get(myId) || {}).name, seed: hashStr(myId) };
-  let h = `<div class="ph-top"><span class="homelink">Layers of Us</span></div>
+  let h = `<div class="ph-top"><span class="homelink">Hosting Data Portraits</span></div>
     <h2 style="font-size:22px">${A3_TEXT.title}</h2><p class="ph-text">${A3_TEXT.body}</p>
     <div class="ph-portrait a3-me">${portraitSVG(me, identity, { label: "Your shuffled portrait" })}</div>`;
 
@@ -105,8 +107,8 @@ function renderKeyLifted() {
   const side = innerWidth > 900;
   stage.style.marginRight = side ? `calc(${Math.min(420, Math.round(innerWidth * .32))}px + 32px)` : "";
   document.getElementById("stageWrap").style.setProperty("--side", side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "0px");
-  const holders = Object.entries(a3.roles).filter(([, id]) => id).map(([r, id]) => `${esc(nameOf(id))} ${r === "key" ? "steers the key" : r === "sort" ? "sorts" : "names"}`);
-  k.innerHTML = `<h3>The new code</h3>${holders.length ? `<p class="key-tip">${holders.join(" · ")}</p>` : ""}` + a3.cats.map((c, ci) => `<div class="key-row">
+  const holders = Object.entries(a3.roles).filter(([, id]) => id).map(([r, id]) => `${esc(nameOf(id))} ${r === "key" ? "steers the filter" : r === "sort" ? "sorts" : "names"}`);
+  k.innerHTML = `<h3>Filter: the new code</h3>${holders.length ? `<p class="key-tip">${holders.join(" · ")}</p>` : ""}` + a3.cats.map((c, ci) => `<div class="key-row">
       ${host ? `<input class="a3-host-in" data-hcat="${ci}" maxlength="40" placeholder="Category ${String.fromCharCode(65 + ci)}" value="${esc(a3.labels.cats[ci])}">` : `<b class="${a3.labels.cats[ci] ? "" : "a3-unnamed"}">${esc(catName(ci))}</b>`}
       <div class="minis">${c.codes.map((_, j) => {
         const on = a3.view.filter && a3.view.filter.cat === ci && a3.view.filter.code === j;

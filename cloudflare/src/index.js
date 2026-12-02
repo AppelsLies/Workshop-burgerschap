@@ -99,7 +99,7 @@ export class Workshop extends DurableObject {
     if (!this.state) this.state = (await this.ctx.storage.get("state")) || {};
     const s = this.state;
     s.participants ||= {}; s.phase ||= "lobby"; s.round ||= 0; s.groups ||= []; s.history ||= []; s.screen ||= { qr: false }; s.allVisual ||= false;
-    s.foundDb ??= 30; s.late ||= []; s.a3 ||= null;
+    s.foundDb ??= 30; s.late ||= []; s.a3 ||= null; s.contacts ||= {}; s.prints ||= [];
     return s;
   }
   async save() { await this.ctx.storage.put("state", this.state); }
@@ -114,6 +114,7 @@ export class Workshop extends DurableObject {
       t: "state", phase: s.phase, round: s.round, participants: s.participants, online: this.online(), hasPin: !!s.pin,
       groups: s.groups.map(g => ({ ...g, complete: complete(g) })), history: s.history, screen: s.screen, allVisual: s.allVisual,
       foundDb: s.foundDb, late: s.late, a3: s.a3,
+      contactCount: Object.keys(s.contacts).length, printCount: s.prints.length,
     };
   }
   broadcast() {
@@ -171,6 +172,19 @@ export class Workshop extends DurableObject {
       s.groups = s.groups.filter(g => g.members.length);
       await this.save(); this.broadcast(); return;
     }
+    // closing: someone leaves an email address to hear about the next steps, or asks for a printed ticket
+    if (m.t === "contact" && me && s.participants[me]) {
+      const email = String(m.email || "").trim().slice(0, 120);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return reply({ t: "error", message: "That email address does not look complete." });
+      s.contacts[me] = { email, name: s.participants[me].name, at: Date.now() };
+      await this.save(); reply({ t: "contact-ok" }); this.broadcast(); return;
+    }
+    if (m.t === "contact-remove" && me) { delete s.contacts[me]; await this.save(); reply({ t: "contact-removed" }); this.broadcast(); return; }
+    if (m.t === "print" && me && s.participants[me]) {
+      s.prints.push({ id: me, at: Date.now(), done: false });
+      await this.save(); reply({ t: "print-ok" }); this.broadcast(); return;
+    }
+    if (m.t === "mine" && me) { return reply({ t: "mine", contact: s.contacts[me] ? s.contacts[me].email : "" }); }
     if (m.t === "ping" && me && s.participants[me]) {
       const msg = JSON.stringify({ t: "ping", id: me });
       for (const other of this.ctx.getWebSockets()) { try { other.send(msg); } catch (e) {} }
@@ -275,7 +289,11 @@ export class Workshop extends DurableObject {
         if (ids.length < 2) return reply({ t: "host", ok: false, keep: true, message: "At least two portraits are needed." });
         s.phase = "lifted"; s.a3 = liftCode(ids); return done();
       }
-      if (m.cmd === "unlift") { s.phase = "lobby"; return done(); }
+      if (m.cmd === "unlift") { s.phase = "lobby"; s.screen.links = false; return done(); }
+      if (m.cmd === "links") { s.screen.links = !s.screen.links; return done(); }
+      if (m.cmd === "close") { s.phase = "closing"; return done(); }
+      if (m.cmd === "unclose") { s.phase = "lobby"; return done(); }
+      if (m.cmd === "contacts") return reply({ t: "contacts", list: Object.values(s.contacts).map(c => ({ name: c.name, email: c.email })) });
       // the facilitator can steer the screen and write labels at any time
       if (m.cmd === "view" && s.a3) {
         if (m.mode === "together" || m.mode === "sort") { s.a3.view.mode = m.mode; s.a3.view.cat = Math.max(0, Math.min(3, m.cat | 0)); }
