@@ -193,14 +193,14 @@ a.btn { color: var(--fg); }
 .a1-check { background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; }
 .a1-check p { margin: 0; }
 .a1-check.bad { background: #F7E27A44; border: 1px solid #E9C84A; }
-.fr { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.fr { display: grid; gap: 2px; padding-top: 6px; border-top: 1px solid var(--line); }
 .fr-q { display: flex; align-items: center; gap: 8px; }
 .fr-q b { font-size: 13.5px; line-height: 1.25; }
-.fr-where svg { width: 34px; height: 34px; display: block; flex: none; }
+.fr-where svg { width: 40px; height: 40px; display: block; flex: none; }
 .fr-codes { display: flex; flex-wrap: nowrap; gap: 2px; }
-.fr-codes .kf { width: 58px; padding: 3px 1px 4px; display: grid; justify-items: center; gap: 1px; }
-.fr-codes .kf svg { width: 44px; height: 44px; }
-.fr-codes .kf span { font-size: 10.5px; line-height: 1.15; color: var(--muted); text-align: center; }
+.fr-codes .kf { width: 54px; padding: 2px 1px 3px; display: grid; justify-items: center; gap: 1px; }
+.fr-codes .kf svg { width: 34px; height: 34px; }
+.fr-codes .kf span { font-size: 10px; line-height: 1.15; color: var(--muted); text-align: center; }
 .panel h3 + .fr { border-top: 0; }
 .key-row { display: grid; gap: 6px; }
 .key-row b { font-size: 14px; }
@@ -2722,8 +2722,10 @@ function portraitSVG(a, map, opt = {}) {
   s += `<g class="${opt.static ? "" : "hover"}" style="animation-duration:${(3.6 + r() * 2.4).toFixed(2)}s;animation-delay:-${(r() * 4).toFixed(2)}s">`;
   // grey marker circle by Nicky Case, tilted at random so every head looks a little different
   const tilt = Math.floor(r() * 360);
-  s += `<use href="#nc-head" transform="translate(${HX - 30} ${HY - 30}) rotate(${tilt} 30 30)"/>`;
-  s += `<use href="#nc-head-yellow" class="flash" transform="translate(${HX - 30} ${HY - 30}) rotate(${tilt} 30 30)"/>`;
+  if (!opt.noHead) {
+    s += `<use href="#nc-head" transform="translate(${HX - 30} ${HY - 30}) rotate(${tilt} 30 30)"/>`;
+    s += `<use href="#nc-head-yellow" class="flash" transform="translate(${HX - 30} ${HY - 30}) rotate(${tilt} 30 30)"/>`;
+  }
   // home: loops on the right of the head; "enough" adds one coloured stroke inside each loop
   if (home != null && enough != null) for (const [x1, y1, x2, y2] of LEGEND.homeStrokes[home]) {
     const mx = (x1 + x2) / 2 + (r() - .5) * .8, my = (y1 + y2) / 2 + (r() - .5) * .8;
@@ -2731,7 +2733,7 @@ function portraitSVG(a, map, opt = {}) {
   }
   if (home != null) s += use("lg-home" + home, "currentColor");
   // best ideas: small white signs on the head, under the eyes and mouth
-  if (ideas != null) s += use("lg-ideas" + ideas, "#FFFFFF");
+  if (ideas != null) s += use("lg-ideas" + ideas, opt.noHead ? "currentColor" : "#FFFFFF");
   // face by Nicky Case: open eyes and a blink frame that take turns
   const blink = ((2.6 + r() * 3) * (opt.blinkScale || 1)).toFixed(2), bd = `animation-duration:${blink}s;animation-delay:-${(r() * 3).toFixed(2)}s`;
   if (!opt.noFace) s += `<g class="look" data-y="${HY - 6}"><g transform="translate(${HX - 30} ${HY - 34})">`
@@ -3166,7 +3168,7 @@ function renderKeyState() {
   document.querySelectorAll("#keyPanel .kf").forEach(b => b.setAttribute("aria-pressed", !!S.filter && S.filter.q === +b.dataset.q && S.filter.o === +b.dataset.o));
 }
 // where to look for each question's sign (a window on the portrait), and short names for the answers
-const KEY_REGIONS = ["60 46 30 30", "58 18 38 38", "66 60 30 30", "30 54 32 32", "22 50 32 32", "44 22 26 26", "58 18 38 38", "68 60 30 30"];
+const KEY_REGIONS = ["65 51 20 20", "55 21 43 43", "69 63 24 24", "32 56 29 29", "23 53 29 29", "48 27 20 20", "55 21 43 43", "71 63 24 24"];
 const KEY_SHORT = [
   ["falling asleep or waking", "getting ready", "commuting", "at work", "after a drink", "any moment"],
   ["where I live", "where I was born", "family & friends", "still looking"],
@@ -3180,12 +3182,12 @@ const KEY_SHORT = [
 // one sign of one question, shown through its window, on an eyeless grey head
 function signChip(qi, oi) {
   const a = QUESTIONS.map(() => null); a[qi] = oi; if (qi === 6) a[1] = 0; if (qi === 7) a[2] = 0;
-  return portraitSVG({ answers: a, name: "", seed: 5 + oi }, identity, { static: true, noFace: true, label: QUESTIONS[qi].options[oi] }).replace('viewBox="0 6 100 82"', `viewBox="${KEY_REGIONS[qi]}"`);
+  return portraitSVG({ answers: a, name: "", seed: 5 + oi }, identity, { static: true, noFace: true, noHead: true, label: QUESTIONS[qi].options[oi] }).replace('viewBox="0 6 100 82"', `viewBox="${KEY_REGIONS[qi]}"`);
 }
 // a little grey head that shows where on the portrait this question's sign sits
 function signWhere(qi) {
   const [x, y, w, h] = KEY_REGIONS[qi].split(" ").map(Number);
-  return `<svg viewBox="26 22 68 68" aria-hidden="true"><use href="#nc-head" transform="translate(${HX - 30} ${HY - 30})"/><rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="5" fill="none" stroke="var(--fg)" stroke-width="2.4" stroke-dasharray="4 3"/></svg>`;
+  return `<svg viewBox="16 12 86 86" aria-hidden="true"><use href="#nc-head" transform="translate(${HX - 30} ${HY - 30})"/><rect x="${x + 2}" y="${y + 2}" width="${w - 4}" height="${h - 4}" rx="5" fill="none" stroke="var(--fg)" stroke-width="2.4" stroke-dasharray="4 3"/></svg>`;
 }
 function renderKey() {
   if (S.phase === "lifted" && S.a3) { renderKeyLifted(); layoutScreen(); return; }

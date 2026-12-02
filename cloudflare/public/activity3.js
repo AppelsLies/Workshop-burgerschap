@@ -24,7 +24,7 @@ function liftedAnswers(id) {
 function signMini(ci, j, opt = {}) {
   const cat = S.a3.cats[ci], a = Array(QUESTIONS.length).fill(null);
   a[cat.layer] = cat.codes[j];
-  return portraitSVG({ answers: a, name: "", seed: 11 + ci * 7 + j }, identity, { static: true, noFace: true, label: codeName(ci, j), ...opt }).replace('viewBox="0 6 100 82"', `viewBox="${KEY_REGIONS[cat.layer]}"`);
+  return portraitSVG({ answers: a, name: "", seed: 11 + ci * 7 + j }, identity, { static: true, noFace: true, noHead: true, label: codeName(ci, j), ...opt }).replace('viewBox="0 6 100 82"', `viewBox="${KEY_REGIONS[cat.layer]}"`);
 }
 // the shared screen follows the view that the role holders (or the facilitator) choose
 function applyA3View() {
