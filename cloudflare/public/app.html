@@ -270,15 +270,14 @@ a.btn { color: var(--fg); }
 <div id="v-screen" class="view" hidden>
   <div class="toolbar">
     <span class="brand">Hosting Data Portraits</span>
-    <button class="btn" id="bTogether" aria-pressed="true">Together</button>
+    <button class="btn" id="bFull" aria-pressed="false">Full screen</button>
+    <button class="btn" id="bJoin" aria-pressed="false">Let others join</button>
+    <button class="btn" id="bKey" aria-pressed="false">Filter</button>
     <button class="btn" id="bShuffle">Shuffle</button>
     <select id="sortSel" aria-label="Sort portraits by question"></select>
-    <span class="sep"></span>
+    <button class="btn" id="bTogether" aria-pressed="true" hidden>Together</button>
     <button class="btn" id="bPrompt" hidden>Next assignment</button>
     <button class="btn" id="bLift" aria-pressed="false" hidden>Lift the code</button>
-    <button class="btn" id="bKey" aria-pressed="false">Filter</button>
-    <button class="btn" id="bJoin" aria-pressed="false">Let others join</button>
-    <button class="btn" id="bFull" aria-pressed="false">Full screen</button>
     <span class="sep"></span>
     <label><input type="checkbox" id="cbEx" checked> Example portraits</label>
     <span id="ownerTools"></span>
@@ -2909,6 +2908,7 @@ function buildToolbar() {
     if (S.phase === "lifted") { if (host) hostCmd("view", { mode: "together" }); return; } S.mode = "together"; S.selected = null; S.filter = null; updateToolbar(); renderScreen(); };
   document.getElementById("bShuffle").onclick = () => { S.mode = "together"; S.selected = null; S.filter = null; S.order = new Map([...cards.keys()].map(k => [k, Math.random()])); updateToolbar(); renderScreen(); };
   document.getElementById("sortSel").onchange = (ev) => {
+    if (ev.target.value === "all") { document.getElementById("bTogether").onclick(); return; }
     if (S.phase === "lifted") { if (host) hostCmd("view", { mode: "sort", cat: +ev.target.value }); return; } S.mode = "sort"; S.sortQ = +ev.target.value; S.selected = null; updateToolbar(); renderScreen(); };
   document.getElementById("bPrompt").onclick = () => { S.prompt = (S.prompt + 1) % PROMPTS.length; renderBanner(); };
   document.getElementById("bLift").onclick = () => {
@@ -2937,9 +2937,9 @@ function shuffle(a) {
 function updateToolbar() {
   const sel = document.getElementById("sortSel");
   if (S.phase === "lifted" && S.a3) {
-    sel.innerHTML = `<option value="" disabled ${S.mode === "together" ? "selected" : ""}>Sort by…</option>` + S.a3.cats.map((_, ci) => `<option value="${ci}" ${S.mode === "sort" && S.a3.view.cat === ci ? "selected" : ""}>${esc(catName(ci))}</option>`).join("");
+    sel.innerHTML = `<option value="" disabled ${S.mode === "together" ? "selected" : ""}>Sort by…</option><option value="all">All together</option>` + S.a3.cats.map((_, ci) => `<option value="${ci}" ${S.mode === "sort" && S.a3.view.cat === ci ? "selected" : ""}>${esc(catName(ci))}</option>`).join("");
   } else
-  sel.innerHTML = `<option value="" disabled ${S.mode === "together" ? "selected" : ""}>Sort by…</option>` +
+  sel.innerHTML = `<option value="" disabled ${S.mode === "together" ? "selected" : ""}>Sort by…</option><option value="all">All together</option>` +
     QUESTIONS.map((q, i) => `<option value="${i}" ${S.mode === "sort" && S.sortQ === i ? "selected" : ""}>${S.lifted ? "Layer " + (i + 1) : esc(q.text)}</option>`).join("");
   document.getElementById("bTogether").setAttribute("aria-pressed", S.mode === "together");
   document.getElementById("bLift").setAttribute("aria-pressed", S.lifted);
