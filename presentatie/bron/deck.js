@@ -5,7 +5,7 @@ const dims = require("./dims.json");
 const IMG = __dirname + "/img/";
 
 const THEME = {
-  name: "Layers of Us",
+  name: "Hosting Data Portraits",
   headFontFace: "Patrick Hand",
   bodyFontFace: "Calibri",
   colors: {
@@ -20,7 +20,7 @@ const HAND = "Patrick Hand";
 
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
-pres.title = "Layers of Us";
+pres.title = "Hosting Data Portraits";
 pres.author = "Lies Appels";
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 const W = 13.333, H = 7.5;
@@ -226,7 +226,7 @@ body(s, "We can never fully do justice to the other. But we can make the effort,
 img(s, "portrait-lies.png", { x: 0.6, y: 0.5, w: 1.8, h: 1.8 });
 
 (async () => {
-  await pres.writeFile({ fileName: __dirname + "/Layers-of-Us-UCSIA.pptx" });
-  await applyTheme(__dirname + "/Layers-of-Us-UCSIA.pptx", THEME);
+  await pres.writeFile({ fileName: __dirname + "/Hosting-Data-Portraits-UCSIA.pptx" });
+  await applyTheme(__dirname + "/Hosting-Data-Portraits-UCSIA.pptx", THEME);
   console.log("written");
 })();
