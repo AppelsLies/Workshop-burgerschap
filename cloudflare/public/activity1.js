@@ -222,7 +222,8 @@ function drawLinks() {
 function visibleLinks() {
   const out = [], seen = new Set();
   const add = (a, b, cls) => { const k = a < b ? a + "|" + b : b + "|" + a; if (seen.has(k) || !S.live.has(a) || !S.live.has(b)) return; seen.add(k); out.push([a, b, cls]); };
-  const show = S.phase === "search" || S.phase === "lobby" || S.phase === "closing" || (S.phase === "lifted" && S.screenLinks);
+  // only when the portraits stand together: across sorted columns the lines would only confuse
+  const show = S.mode === "together" && (S.phase === "search" || S.phase === "lobby" || S.phase === "closing" || (S.phase === "lifted" && S.screenLinks));
   if (!show) return out;
   for (const g of S.groups || []) for (const [a, b] of g.found) add(a, b, S.phase === "search" ? "link" : "link");
   for (const h of S.history || []) if (h.found) add(h.a, h.b, S.phase === "search" ? "link old" : "link");

@@ -107,8 +107,9 @@ function renderKeyLifted() {
   const side = innerWidth > 900;
   stage.style.marginRight = side ? `calc(${Math.min(420, Math.round(innerWidth * .32))}px + 32px)` : "";
   document.getElementById("stageWrap").style.setProperty("--side", side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "0px");
+  document.querySelector("#v-screen .toolbar").style.marginRight = side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "";
   const holders = Object.entries(a3.roles).filter(([, id]) => id).map(([r, id]) => `${esc(nameOf(id))} ${r === "key" ? "steers the filter" : r === "sort" ? "sorts" : "names"}`);
-  k.innerHTML = `<h3>Filter: the new code</h3>${holders.length ? `<p class="key-tip">${holders.join(" · ")}</p>` : ""}` + a3.cats.map((c, ci) => `<div class="key-row">
+  k.innerHTML = `<h3>How to read: the new code</h3>${holders.length ? `<p class="key-tip">${holders.join(" · ")}</p>` : ""}` + a3.cats.map((c, ci) => `<div class="key-row">
       ${host ? `<input class="a3-host-in" data-hcat="${ci}" maxlength="40" placeholder="Category ${String.fromCharCode(65 + ci)}" value="${esc(a3.labels.cats[ci])}">` : `<b class="${a3.labels.cats[ci] ? "" : "a3-unnamed"}">${esc(catName(ci))}</b>`}
       <div class="minis">${c.codes.map((_, j) => {
         const on = a3.view.filter && a3.view.filter.cat === ci && a3.view.filter.code === j;
