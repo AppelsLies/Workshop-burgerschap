@@ -7,6 +7,7 @@ import app from "../public/app.html";
 import tone from "../public/tone/index.html";
 import activity1 from "../public/activity1.txt";
 import activity3 from "../public/activity3.txt";
+import printjs from "../public/print.txt";
 
 const html = (body) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
 
@@ -115,6 +116,9 @@ export class Workshop extends DurableObject {
       groups: s.groups.map(g => ({ ...g, complete: complete(g) })), history: s.history, screen: s.screen, allVisual: s.allVisual,
       foundDb: s.foundDb, late: s.late, a3: s.a3,
       contactCount: Object.keys(s.contacts).length, printCount: s.prints.length,
+      // the print queue holds only who asked and when; the print station draws the ticket itself
+      prints: s.prints.filter(p => !p.done).map(p => ({ id: p.id, at: p.at })),
+      pastGroups: s.pastGroups || [],
     };
   }
   broadcast() {
@@ -293,6 +297,7 @@ export class Workshop extends DurableObject {
       if (m.cmd === "links") { s.screen.links = !s.screen.links; return done(); }
       if (m.cmd === "close") { s.phase = "closing"; return done(); }
       if (m.cmd === "unclose") { s.phase = "lobby"; return done(); }
+      if (m.cmd === "print-done") { for (const p of s.prints) if (p.at === m.at && p.id === m.id) p.done = true; await this.save(); this.broadcast(); return; }
       if (m.cmd === "contacts") return reply({ t: "contacts", list: Object.values(s.contacts).map(c => ({ name: c.name, email: c.email })) });
       // the facilitator can steer the screen and write labels at any time
       if (m.cmd === "view" && s.a3) {
@@ -327,8 +332,9 @@ export default {
     if (url.pathname === "/tone") return Response.redirect(url.origin + "/tone/", 301);
     if (url.pathname === "/tone/") return html(tone);
     if (url.pathname === "/activity1.js") return new Response(activity1, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
+    if (url.pathname === "/print.js") return new Response(printjs, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
     if (url.pathname === "/activity3.js") return new Response(activity3, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" } });
-    if (url.pathname === "/" || url.pathname === "/screen" || url.pathname === "/host") return html(app);
+    if (url.pathname === "/" || url.pathname === "/screen" || url.pathname === "/host" || url.pathname === "/print") return html(app);
     return new Response("Not found", { status: 404 });
   },
 };

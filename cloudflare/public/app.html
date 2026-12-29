@@ -276,6 +276,7 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
   <div class="wrap" id="phone"></div>
 </div>
 
+<div id="v-print" class="view" hidden><div class="wrap" id="printApp" style="max-width:820px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-host" class="view" hidden><div class="wrap" id="hostApp" style="max-width:520px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-screen" class="view" hidden>
   <div class="toolbar">
@@ -2607,6 +2608,7 @@ var qrcode = function() {
 </script>
 <script src="/activity1.js"></script>
 <script src="/activity3.js"></script>
+<script src="/print.js"></script>
 <script>
 const JOIN_URL = location.origin + "/";
 function drawQR(id, size) {
@@ -2803,9 +2805,10 @@ function saveDraft() { try { localStorage.setItem("lou-draft-v5", JSON.stringify
 /* ================= routing ================= */
 function route() {
   const h = location.hash.replace("#", ""), p = location.pathname;
-  const view = p.startsWith("/host") ? "host" : p.startsWith("/screen") || h === "screen" ? "screen" : "phone";
-  for (const v of ["home", "phone", "screen", "host"]) document.getElementById("v-" + v).hidden = v !== view;
+  const view = p.startsWith("/print") ? "print" : p.startsWith("/host") ? "host" : p.startsWith("/screen") || h === "screen" ? "screen" : "phone";
+  for (const v of ["home", "phone", "screen", "host", "print"]) document.getElementById("v-" + v).hidden = v !== view;
   if (view === "host") renderHost();
+  if (view === "print") renderPrint();
   if (view === "home") renderHome();
   if (view === "phone") renderPhone();
   if (view === "screen") { buildToolbar(); renderScreen(); }
@@ -2991,7 +2994,7 @@ function askClear() {
 function visible() {
   const list = [];
   for (const [k, p] of S.live) list.push({ key: "live-" + k, seed: hashStr(k), ...p, answers: S.phase === "lifted" ? liftedAnswers(k) : p.answers });
-  if (S.showEx && S.phase === "lobby") list.push(...EXAMPLES);
+  if (S.showEx && S.phase === "lobby") list.push(...EXAMPLES.slice(0, Math.max(0, EXAMPLES.length - S.live.size)));
   return list;
 }
 function renderScreen() {
@@ -3052,7 +3055,8 @@ function renderScreen() {
   if (S.screenQr !== S._qrShown) { S._qrShown = S.screenQr; jp.hidden = !S.screenQr; document.getElementById("bJoin").setAttribute("aria-pressed", S.screenQr); if (S.screenQr) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); }
   for (const [k, el] of cards) el.classList.toggle("late", (S.late || []).includes(k.replace("live-", "")));
   const nLive = S.live.size;
-  document.getElementById("count").textContent = `${nLive} shared` + (S.showEx ? ` + ${EXAMPLES.length} examples` : "");
+  const nEx = S.showEx && S.phase === "lobby" ? Math.max(0, EXAMPLES.length - nLive) : 0;
+  document.getElementById("count").textContent = `${nLive} shared` + (nEx ? ` + ${nEx} examples` : "");
   document.getElementById("emptyState").hidden = items.length > 0;
   layoutScreen(); renderBanner(); renderKey();
 }
@@ -3239,7 +3243,7 @@ function connect() {
       for (const [id, p] of Object.entries(d.participants || {})) { const v = validPortrait(p); if (v) m.set(id, v); }
       S.live = m; hasPin = !!d.hasPin; onlineIds = new Set(d.online || []);
       const before = myGroup && S.groups ? JSON.stringify((myGroup() || {}).members || []) : "";
-      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null, screenLinks: !!(d.screen && d.screen.links), contactCount: d.contactCount || 0, printCount: d.printCount || 0 });
+      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null, prints: d.prints || [], pastGroups: d.pastGroups || [], screenLinks: !!(d.screen && d.screen.links), contactCount: d.contactCount || 0, printCount: d.printCount || 0 });
       applyA3View();
       if (before !== JSON.stringify((myGroup() || {}).members || [])) retune();
       const mine = m.has(myId);
@@ -3253,7 +3257,7 @@ function connect() {
       else if (!d.keep) { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} }
       if (!d.ok && d.keep) { host = true; }
       renderHostTools(d.ok ? "" : (d.message || "Wrong PIN."));
-      hostNote = d.ok ? "" : (d.message || "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost();
+      hostNote = d.ok ? "" : (d.message || "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost(); if (!document.getElementById("v-print").hidden) renderPrint();
     }
     if (d.t === "error") msg(d.message);
     if (d.t === "contact-ok" || d.t === "contact-removed" || d.t === "print-ok" || d.t === "mine") closingReply(d);
@@ -3266,6 +3270,7 @@ function refresh() {
   if (!document.getElementById("v-phone").hidden) renderPhone();
   if (!document.getElementById("v-screen").hidden) { updateToolbar(); renderScreen(); }
   if (!document.getElementById("v-host").hidden) renderHost();
+  if (!document.getElementById("v-print").hidden) renderPrint();
 }
 /* ================= eyes follow the pointer ================= */
 let lookX = null, lookY = null, lookQueued = false;
