@@ -43,6 +43,18 @@ function renderLiftedPhone() {
   stopSound();
   const a3 = S.a3, holds = Object.keys(a3.roles).filter(r => a3.roles[r] === myId);
   const me = { answers: liftedAnswers(myId), name: (S.live.get(myId) || {}).name, seed: hashStr(myId) };
+  // arriving late: the others already gave meaning to some categories; choose where you belong
+  const late = a3.ask && a3.ask[myId];
+  if (late && late.length) {
+    const ci = late[0], named = a3.cats[ci].codes.map((_, j) => j).filter(j => a3.labels.codes[ci][j]);
+    phone.innerHTML = `<div class="ph-top"><span class="homelink">Hosting Data Portraits</span></div>
+      <h2 style="font-size:22px">Welcome! The others already gave the signs new meanings.</h2>
+      <p class="ph-text">When it comes to <b>${esc(a3.labels.cats[ci])}</b>, you are:</p>
+      <div class="a3-choose">${named.map(j => `<button class="btn a3-opt" data-code="${j}">${signMini(ci, j)}<span>${esc(a3.labels.codes[ci][j])}</span></button>`).join("")}</div>
+      <p class="ph-text" style="font-size:14px">${late.length > 1 ? `${late.length - 1} more to go.` : "This is the last one."} Where nothing has been named yet, you get a sign by chance.</p>`;
+    phone.querySelectorAll("[data-code]").forEach(b => b.onclick = () => send({ t: "a3-choose", id: myId, cat: ci, code: +b.dataset.code }));
+    return true;
+  }
   let h = `<div class="ph-top"><span class="homelink">Hosting Data Portraits</span></div>
     <h2 style="font-size:22px">${A3_TEXT.title}</h2><p class="ph-text">${A3_TEXT.body}</p>
     <div class="ph-portrait a3-me">${portraitSVG(me, identity, { label: "Your shuffled portrait" })}</div>`;

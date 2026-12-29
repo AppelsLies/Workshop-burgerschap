@@ -223,10 +223,32 @@ function visibleLinks() {
   const out = [], seen = new Set();
   const add = (a, b, cls) => { const k = a < b ? a + "|" + b : b + "|" + a; if (seen.has(k) || !S.live.has(a) || !S.live.has(b)) return; seen.add(k); out.push([a, b, cls]); };
   // only when the portraits stand together: across sorted columns the lines would only confuse
-  const show = S.mode === "together" && (S.phase === "search" || S.phase === "lobby" || S.phase === "closing" || (S.phase === "lifted" && S.screenLinks));
-  if (!show) return out;
-  for (const g of S.groups || []) for (const [a, b] of g.found) add(a, b, S.phase === "search" ? "link" : "link soft");
+  if (S.mode !== "together") return out;
+  // while the code is lifted, those who carry the same named sign are linked straight away
+  if (S.phase === "lifted" && !S.screenLinks) { for (const [a, b] of signLinks()) add(a, b, "link sign"); return out; }
+  if (!(S.phase === "search" || S.phase === "lobby" || S.phase === "closing" || S.phase === "lifted")) return out;
+  // a group that has found each other is connected all round, not only along the taps
+  for (const g of S.groups || []) {
+    const pairs = g.complete ? g.members.flatMap((a, i) => g.members.slice(i + 1).map(b => [a, b])) : g.found;
+    for (const [a, b] of pairs) add(a, b, S.phase === "search" ? "link" : "link soft");
+  }
   for (const h of S.history || []) if (h.found) add(h.a, h.b, S.phase === "search" ? "link old" : "link soft");
+  for (const [a, b] of signLinks()) add(a, b, "link soft");
+  return out;
+}
+// pairs who carry the same sign in a category whose sign and category both got a name; a category
+// that everyone shares is left out, since it would link everyone with everyone
+function signLinks() {
+  const out = [], a3 = S.a3; if (!a3 || !a3.codes) return out;
+  const ids = Object.keys(a3.codes).filter(id => S.live.has(id));
+  a3.cats.forEach((c, ci) => {
+    if (c.codes.length < 2 || !a3.labels.cats[ci]) return;
+    c.codes.forEach((_, j) => {
+      if (!a3.labels.codes[ci][j]) return;
+      const same = ids.filter(id => a3.codes[id][ci] === j);
+      same.forEach((a, i) => same.slice(i + 1).forEach(b => out.push([a, b])));
+    });
+  });
   return out;
 }
 function paintLinks() {
@@ -278,7 +300,7 @@ function renderGroupLabels() {
 function a1Banner() {
   const b = document.getElementById("a1Banner"); if (!b) return;
   if (S.phase === "lifted") { b.innerHTML = `<strong>${A3_TEXT.title}</strong><span>${A3_TEXT.body}</span>`; b.hidden = false; return; }
-  if (S.phase === "closing") { b.innerHTML = `<strong>Thank you for re-imagining the other person at the table.</strong><span>Every line is a moment where you found each other.<br>Think of the possibilities for connection!</span>`; b.hidden = false; return; }
+  if (S.phase === "closing") { b.innerHTML = `<strong>Thank you for re-imagining the other at the table.</strong><span>Every line is a moment where you found each other.<br>Think of the possibilities for connection!</span>`; b.hidden = false; return; }
   if (S.phase !== "search") { b.hidden = true; return; }
   b.innerHTML = `<strong>${A1_TEXT.title}</strong><span>${A1_TEXT.body}</span>`;
   b.hidden = false;
@@ -347,15 +369,15 @@ function renderHost() {
   }
   const groups = S.groups || [], done = groups.filter(g => g.complete).length;
   el.innerHTML = `<div class="ph-top"><span class="homelink">Facilitator</span><span>${S.live.size} portraits · ${onlineIds.size} phones online</span></div>
+    ${hostNote ? `<div class="status">${esc(hostNote)}</div>` : ""}
+    <div class="host-card"><b>Shared screen</b><div class="host-buttons"><button class="btn" id="hQr" aria-pressed="${S.screenQr}">${S.screenQr ? "Hide the join code" : "Let others join"}</button></div></div>
     <div class="host-card"><b>${S.phase === "search" ? `Round ${S.round}: finding each other` : S.phase === "lifted" ? "The code is lifted" : S.phase === "closing" ? "Closing the workshop" : "All portraits"}</b>
       ${S.phase === "search" ? `<p class="ph-text">${done} of ${groups.length} groups have found each other.</p><ul class="host-groups">${groups.map(g => `<li><span class="dot" style="background:${GROUP_COLORS[groupIndex(g) % 8]}"></span>${esc(g.name || g.placeholder)} <small>${g.members.map(nameOf).map(esc).join(", ")}${g.complete ? " · complete" : ""}${g.visual ? " · by sight" : ""}</small></li>`).join("")}</ul>` : ""}
       <div class="host-buttons">${hostPhaseButtons()}</div></div>
-    <div class="host-card"><b>Staying in touch</b><p class="ph-text">${S.contactCount} people left an email address · ${S.printCount} asked for a printed ticket.</p><div class="host-buttons"><button class="btn" id="hContacts">Show email addresses</button></div><div id="hContactList"></div></div>
-    ${hostPrinterCard()}
-    <div class="host-card"><b>Shared screen</b><div class="host-buttons"><button class="btn" id="hQr" aria-pressed="${S.screenQr}">${S.screenQr ? "Hide the join code" : "Let others join"}</button></div></div>
     <div class="host-card"><b>Sound</b><label class="ph-text">A pair counts as found when their tones are this loud (dB above the noise): <b id="hDbVal">${S.foundDb}</b>
       <input type="range" id="hDb" min="15" max="55" value="${S.foundDb}"></label><p class="ph-text">Lower it if people stand together but are not found; raise it if people are found too far apart.</p></div>
-    ${hostNote ? `<div class="status">${esc(hostNote)}</div>` : ""}
+    ${hostPrinterCard()}
+    <div class="host-card"><b>Staying in touch</b><p class="ph-text">${S.contactCount} people left an email address · ${S.printCount} asked for a printed ticket.</p><div class="host-buttons"><button class="btn" id="hContacts">Show email addresses</button></div><div id="hContactList"></div></div>
     <div class="host-card"><b>After the workshop</b><div class="host-buttons"><button class="btn ghost" id="hClear">Delete everything</button><button class="btn ghost" id="hLock">Log out on this phone</button></div></div>`;
   bindHostPhaseButtons(el);
   const on = (id, f) => { const x = document.getElementById(id); if (x) x.onclick = f; };
@@ -379,7 +401,7 @@ function renderClosingPhone() {
   const p = S.live.get(myId); if (!p) return false;
   let h = `<div class="ph-top"><span class="homelink">Hosting Data Portraits</span></div>
     <h2 style="font-size:34px">Thank you</h2>
-    <p class="ph-text" style="font-size:18px">for re-imagining the other person at the table.</p>
+    <p class="ph-text" style="font-size:18px">for re-imagining the other at the table.</p>
     <div class="ph-portrait">${portraitSVG({ ...p, seed: hashStr(myId) }, identity, { label: "Your portrait" })}</div>
     <div class="ph-actions"><button class="btn primary" id="cPrint">Print my data portrait</button></div>
     <div class="host-card"><b>Stay in touch</b>`;

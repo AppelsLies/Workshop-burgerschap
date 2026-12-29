@@ -145,7 +145,7 @@ export class Workshop extends DurableObject {
     const s = this.state;
     // remember who met whom in the round that ends, so the next round mixes people differently
     for (const g of s.groups) for (let i = 0; i < g.members.length; i++) for (let j = i + 1; j < g.members.length; j++)
-      s.history.push({ a: g.members[i], b: g.members[j], round: s.round, found: g.found.some(([x, y]) => pairKey(x, y) === pairKey(g.members[i], g.members[j])) });
+      s.history.push({ a: g.members[i], b: g.members[j], round: s.round, found: complete(g) || g.found.some(([x, y]) => pairKey(x, y) === pairKey(g.members[i], g.members[j])) });
     if (s.groups.length) (s.pastGroups ||= []).push({ round: s.round, groups: s.groups.map(g => ({ members: g.members, name: g.name })) });
     const seen = new Set(s.history.map(h => pairKey(h.a, h.b)));
     const ids = Object.keys(s.participants);
@@ -176,7 +176,11 @@ export class Workshop extends DurableObject {
       if (!ok || !name) return reply({ t: "error", message: "That portrait is incomplete." });
       s.participants[me] = { name, answers: m.answers, at: s.participants[me]?.at || Date.now() };
       this.placeLate(me);
-      if (s.phase === "lifted" && s.a3 && !s.a3.codes[me]) s.a3.codes[me] = s.a3.cats.map(c => Math.floor(Math.random() * c.codes.length));
+      if (s.phase === "lifted" && s.a3 && !s.a3.codes[me]) {
+        s.a3.codes[me] = s.a3.cats.map(c => Math.floor(Math.random() * c.codes.length));
+        const ask = s.a3.cats.map((_, ci) => ci).filter(ci => s.a3.cats[ci].codes.length > 1 && s.a3.labels.cats[ci] && s.a3.labels.codes[ci].some(Boolean));
+        if (ask.length) (s.a3.ask ||= {})[me] = ask;
+      }
       await this.save(); this.broadcast(); return;
     }
     if (m.t === "withdraw" && me) {
@@ -193,6 +197,14 @@ export class Workshop extends DurableObject {
       await this.save(); reply({ t: "contact-ok" }); this.broadcast(); return;
     }
     if (m.t === "contact-remove" && me) { delete s.contacts[me]; await this.save(); reply({ t: "contact-removed" }); this.broadcast(); return; }
+    if (m.t === "a3-choose" && me && s.a3 && s.a3.ask && s.a3.ask[me]) {
+      const ci = m.cat | 0, code = m.code | 0, cat = s.a3.cats[ci];
+      if (!cat || !s.a3.ask[me].includes(ci)) return;
+      if (code >= 0 && code < cat.codes.length) s.a3.codes[me][ci] = code;
+      s.a3.ask[me] = s.a3.ask[me].filter(x => x !== ci);
+      if (!s.a3.ask[me].length) delete s.a3.ask[me];
+      await this.save(); this.broadcast(); return;
+    }
     if (m.t === "print" && me && s.participants[me]) {
       s.prints.push({ id: me, at: Date.now(), done: false });
       await this.save(); reply({ t: "print-ok" }); this.broadcast(); return;

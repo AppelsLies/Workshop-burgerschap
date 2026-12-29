@@ -136,49 +136,73 @@ function prDate(d = new Date()) {
   const n = d.getDate(), th = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th";
   return `${n}${th} of ${d.toLocaleDateString("en-GB", { month: "long" })} ${d.getFullYear()}`;
 }
-const PR_CLOSING = "From here on, I will re-imagine the people around me, consciously and with empathy.";
+const PR_CLOSING = "I connect in diverse ways to everyone around me.";
+// the name along the top left of the head, as on the screen: one arc per word, outer word first
+function prNameArc(ctx, name, x0, y0, k, F) {
+  const words = name.trim().split(/\s+|(?<=-)/).filter(Boolean).slice(0, 3);
+  const a0 = Math.PI * .93, a1 = Math.PI * 1.52, size = 8.5 * k, gap = 0.5 * k;
+  const cx = x0 + HX * k, cy = y0 + (HY - 6) * k;
+  ctx.save(); ctx.font = `500 ${size}px ${F}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  words.forEach((w, i) => {
+    const rad = (HR + 3 + (words.length - 1 - i) * 8.5) * k, chars = [...w.toUpperCase()];
+    const widths = chars.map(c => ctx.measureText(c).width + gap), total = widths.reduce((a, b) => a + b, 0) - gap;
+    let ang = (a0 + a1) / 2 - total / 2 / rad;
+    chars.forEach((c, j) => {
+      const mid = ang + (widths[j] - gap) / 2 / rad;
+      ctx.save(); ctx.translate(cx + rad * Math.cos(mid), cy + rad * Math.sin(mid)); ctx.rotate(mid + Math.PI / 2);
+      ctx.fillText(c, 0, 0); ctx.restore();
+      ang += widths[j] / rad;
+    });
+  });
+  ctx.restore();
+}
 async function prTicket(p, id) {
   const W = PR.W, M = 14, cv = document.createElement("canvas");
   cv.width = W; cv.height = 4000;
   const ctx = cv.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, cv.height);
   ctx.fillStyle = "#000"; ctx.textBaseline = "top";
-  const disp = '"Bricolage Grotesque", sans-serif', body = '"Atkinson Hyperlegible", sans-serif', hand = '"Patrick Hand SC", cursive';
+  // Oswald throughout: its firm, narrow letters survive thermal paper and fit the 58 mm roll
+  const F = "Oswald, 'Arial Narrow', sans-serif";
+  await Promise.all(["300", "400", "500", "600"].map(w => document.fonts.load(`${w} 20px Oswald`).catch(() => {})));
   let y = 10;
   const text = (s, font, size, opt = {}) => {
     ctx.font = `${opt.italic ? "italic " : ""}${opt.weight || 400} ${size}px ${font}`; ctx.textAlign = opt.center ? "center" : "left";
     for (const l of prWrap(ctx, s, W - 2 * M - (opt.indent || 0))) { ctx.fillText(l, opt.center ? W / 2 : M + (opt.indent || 0), y); y += Math.round(size * (opt.lh || 1.25)); }
   };
   const rule = (dash) => { y += 4; ctx.save(); ctx.lineWidth = 2; if (dash) ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke(); ctx.restore(); y += 16; };
-  const heading = (s) => { text(s, disp, 22, { weight: 700, lh: 1.2 }); y += 6; };
+  const heading = (s) => { text(s, F, 23, { weight: 600, lh: 1.2 }); y += 6; };
   const numbered = (items) => items.forEach((it, i) => {
-    ctx.font = `700 18px ${body}`; ctx.textAlign = "left"; ctx.fillText(i + 1 + ".", M + 4, y);
-    text(it, body, 18, { weight: 700, indent: 30, lh: 1.25 }); y += 4;
+    ctx.font = `400 19px ${F}`; ctx.textAlign = "left"; ctx.fillText(i + 1 + ".", M + 4, y);
+    text(it, F, 19, { weight: 400, indent: 30, lh: 1.3 }); y += 3;
   });
 
-  text("Hosting Data Portraits", disp, 30, { weight: 700, center: true, lh: 1.15 });
-  text(prDate(), body, 17, { italic: true, center: true });
+  text("Hosting Data Portraits", F, 32, { weight: 600, center: true, lh: 1.2 });
+  text(prDate(), F, 18, { weight: 300, italic: true, center: true });
   rule();
 
-  heading("This is me");
-  const img = await prPortraitImage(p);
+  const img = await prPortraitImage({ ...p, seed: id ? hashStr(id) : p.seed });
   let pic = null;
-  if (img) { const pw = 320, ph = Math.round(pw * 82 / 100); ctx.drawImage(img, (W - pw) / 2, y, pw, ph); pic = [y, y + ph]; y += ph + 2; }
-  if (p.name) text(p.name.toUpperCase(), hand, 32, { center: true });
-  y += 8;
+  if (img) {
+    const pw = 340, ph = Math.round(pw * 82 / 100), x0 = (W - pw) / 2;
+    ctx.drawImage(img, x0, y, pw, ph); pic = [y, y + ph];
+    if (p.name) prNameArc(ctx, p.name, x0, y, pw / 100, F);
+    y += ph + 6;
+  }
+  heading("This is me");
   QUESTIONS.forEach((q, i) => {
     const a = p.answers[i]; if (a == null) return;
-    text(q.text, body, 15, { lh: 1.22 });
-    text(q.options[a], body, 18, { weight: 700, lh: 1.3 });
+    text(q.text, F, 16, { weight: 300, lh: 1.25 });
+    text(q.options[a], F, 19, { weight: 500, lh: 1.3 });
     y += 6;
   });
 
   const groups = prGroupNames(id);
   if (groups.length) { rule(true); heading("I am part of the"); numbered(groups); }
   const signs = prNewSigns(id);
-  if (signs.length) { rule(true); heading("On top, I discovered that I connect with this group through"); numbered(signs); }
+  if (signs.length) { rule(true); heading("I connect with this group through"); numbered(signs); }
   rule();
-  text(PR_CLOSING, hand, 24, { center: true, lh: 1.15 });
+  text(PR_CLOSING, F, 22, { weight: 400, center: true, lh: 1.25 });
   y += 70; // paper to tear off
 
   // crop; the portrait turns its greys into dots (Atkinson dithering) so the grey head prints
