@@ -107,8 +107,16 @@ a.btn { color: var(--fg); }
 .toolbar .btn { padding: 7px 12px; font-size: 14px; }
 .toolbar select { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); max-width: 300px; }
 .toolbar label { font-size: 14px; display: flex; gap: 6px; align-items: center; }
-.tb-row2 { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.tb-row2:empty, .tb-row2:has(label[hidden]):has(#ownerTools:empty) { display: none; }
+/* three rows: the view buttons, the three parts of the workshop, and what the current part offers;
+   the facilitator's own buttons and the examples switch sit apart on the right */
+.toolbar { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 8px; }
+.tb-main, .tb-phase, .tb-sub { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.tb-side { grid-column: 2; grid-row: 1 / span 2; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#ownerTools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.tb-phase:empty, .tb-sub:empty { display: none; }
+.tb-phase .btn[aria-current="step"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tb-phase .btn:disabled:not([aria-current]) { opacity: .38; cursor: default; }
+.tb-phase .btn:disabled { pointer-events: none; }
 .toolbar .count { min-width: 0; overflow-wrap: anywhere; margin-right: 10px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stage-wrap { position: relative; overflow: hidden; }
 #stage { position: absolute; inset: 0; margin: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
@@ -140,6 +148,9 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
 
 #links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 #links .link { fill: none; stroke: var(--fg); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+#links .link.soft { stroke: #8F8A82; stroke-width: 1.4; opacity: .34; }
+#links .link.soft.w2 { stroke-width: 2.4; opacity: .5; }
+#links .link.soft.w3 { stroke-width: 3.4; opacity: .62; }
 #links .link.old { stroke-width: 1.8; opacity: .72; stroke-dasharray: 2 6; }
 .a1-label { position: absolute; transform: translateX(-50%); font-family: var(--font-body); font-style: italic; font-size: 15px; color: var(--muted); white-space: nowrap; pointer-events: none; }
 .a1-label.named { font-family: var(--font-display); font-style: normal; font-weight: 700; font-size: 19px; color: var(--fg); }
@@ -276,10 +287,10 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
   <div class="wrap" id="phone"></div>
 </div>
 
-<div id="v-print" class="view" hidden><div class="wrap" id="printApp" style="max-width:820px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-host" class="view" hidden><div class="wrap" id="hostApp" style="max-width:520px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-screen" class="view" hidden>
   <div class="toolbar">
+   <div class="tb-main">
     <span class="brand">Hosting Data Portraits</span><span class="count" id="count"></span>
     <button class="btn" id="bFull" aria-pressed="false">Full screen</button>
     <button class="btn" id="bJoin" aria-pressed="false">Let others join</button>
@@ -289,8 +300,10 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
     <button class="btn" id="bTogether" aria-pressed="true" hidden>Together</button>
     <button class="btn" id="bPrompt" hidden>Next assignment</button>
     <button class="btn" id="bLift" aria-pressed="false" hidden>Lift the code</button>
-    <span class="sep"></span>
-    <div class="tb-row2"><label><input type="checkbox" id="cbEx" checked> Example portraits</label><span id="ownerTools"></span></div>
+   </div>
+   <div class="tb-side"><span id="ownerTools"></span><label><input type="checkbox" id="cbEx" checked> Example portraits</label></div>
+   <div class="tb-phase" id="phaseRow"></div>
+   <div class="tb-sub" id="subRow"></div>
   </div>
   <div class="stage-wrap" id="stageWrap">
     <div id="stage"><svg id="links" aria-hidden="true"></svg><svg id="threads" aria-hidden="true"></svg></div>
@@ -2805,10 +2818,9 @@ function saveDraft() { try { localStorage.setItem("lou-draft-v5", JSON.stringify
 /* ================= routing ================= */
 function route() {
   const h = location.hash.replace("#", ""), p = location.pathname;
-  const view = p.startsWith("/print") ? "print" : p.startsWith("/host") ? "host" : p.startsWith("/screen") || h === "screen" ? "screen" : "phone";
-  for (const v of ["home", "phone", "screen", "host", "print"]) document.getElementById("v-" + v).hidden = v !== view;
+  const view = p.startsWith("/host") ? "host" : p.startsWith("/print") ? "screen" : p.startsWith("/screen") || h === "screen" ? "screen" : "phone";
+  for (const v of ["home", "phone", "screen", "host"]) document.getElementById("v-" + v).hidden = v !== view;
   if (view === "host") renderHost();
-  if (view === "print") renderPrint();
   if (view === "home") renderHome();
   if (view === "phone") renderPhone();
   if (view === "screen") { buildToolbar(); renderScreen(); }
@@ -2941,6 +2953,9 @@ function buildToolbar() {
   document.getElementById("bKey").onclick = () => { S.key = !S.key; updateToolbar(); renderKey(); };
   document.getElementById("cbEx").onchange = (ev) => { S.showEx = ev.target.checked; S.selected = null; renderScreen(); };
   addEventListener("resize", () => { if (!document.getElementById("v-screen").hidden) layoutScreen(); });
+  // the toolbar grows a row when the facilitator logs in or a part of the workshop starts: make room
+  let lastH = 0;
+  new ResizeObserver(() => { const h = stage.clientHeight; if (h !== lastH) { lastH = h; if (!document.getElementById("v-screen").hidden) layoutScreen(); } }).observe(stage);
   updateToolbar();
 }
 function shuffle(a) {
@@ -2969,9 +2984,12 @@ function renderHostTools(note) {
   if (!host) {
     ot.innerHTML = `<button class="btn ghost" id="bHost">Facilitator</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
     document.getElementById("bHost").onclick = askPin;
+    document.getElementById("phaseRow").innerHTML = ""; document.getElementById("subRow").innerHTML = "";
   } else {
-    ot.innerHTML = `${hostPhaseButtons()}<button class="btn ghost" id="bClear">Delete all</button><button class="btn ghost" id="bLock" title="Hide the facilitator buttons on this screen">Log out</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
-    bindHostPhaseButtons(ot);
+    const pr = document.getElementById("phaseRow"), sr = document.getElementById("subRow");
+    pr.innerHTML = hostPhaseRow(); sr.innerHTML = hostSubRow();
+    bindHostPhaseButtons(pr); bindHostPhaseButtons(sr);
+    ot.innerHTML = `<button class="btn ghost" id="bClear">Delete all</button><button class="btn ghost" id="bLock" title="Hide the facilitator buttons on this screen">Log out</button>${note ? `<span class="host-note">${esc(note)}</span>` : ""}`;
     document.getElementById("bClear").onclick = askClear;
     document.getElementById("bLock").onclick = () => { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} renderHostTools(); };
   }
@@ -3103,9 +3121,49 @@ function layoutScreen() {
       x += w + gapX;
     });
   }
+  if (S.mode === "together" && S.phase !== "search") networkArrange(pos, R, W, H);
   if (S.mode === "together") relaxAroundLinks(pos, R);
   for (const [k, el] of cards) { const p = pos.get(k); if (!p) continue; p.y += topPad; el.style.width = (p.s * pad) + "px"; el.style.transform = `translate(${p.x + p.s * (1 - pad) / 2}px, ${p.y}px)`; el._pos = p; }
   drawThreads(); drawLinks(); renderGroupLabels();
+}
+// After the search, the lines stay as memories. Like the opening of Nicky Case's "The Wisdom and/or
+// Madness of Crowds", the portraits then settle as a network: those who found each other more often
+// pull closer, everyone keeps some room, and loose portraits drift to the edges.
+function networkArrange(pos, R, W, H) {
+  const links = visibleLinks(); if (!links.length) return;
+  const weight = new Map();
+  for (const h of S.history || []) if (h.found) { const k = h.a < h.b ? h.a + "|" + h.b : h.b + "|" + h.a; weight.set(k, (weight.get(k) || 0) + 1); }
+  const keys = [...pos.keys()], n = keys.length, s0 = pos.get(keys[0]).s;
+  // a little smaller than in the grid, so the clusters have air around them
+  const s = Math.min(s0, Math.sqrt((W * H) / (n * R * 1.9)));
+  const v = keys.map(k => { const p = pos.get(k); return [p.x + p.s / 2, p.y + p.s * R / 2]; });
+  const idx = new Map(keys.map((k, i) => [k, i]));
+  const springs = links.map(([a, b]) => [idx.get("live-" + a), idx.get("live-" + b), Math.max(1, weight.get(a < b ? a + "|" + b : b + "|" + a) || 1)]).filter(([i, j]) => i != null && j != null);
+  const linked = new Set(); springs.forEach(([i, j]) => { linked.add(i); linked.add(j); });
+  const cx = W / 2, cy = H / 2, minD = s * 1.02, rest = s * 1.08;
+  for (let it = 0, T = s * 0.6; it < 260; it++, T *= 0.985) {
+    const f = v.map(() => [0, 0]);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let dx = v[i][0] - v[j][0], dy = (v[i][1] - v[j][1]) / R, d = Math.hypot(dx, dy);
+      if (d < 0.01) { dx = Math.cos(i + j); dy = Math.sin(i * j); d = 1; }
+      const push = d < minD ? (minD - d) * 0.9 : (s * s * 0.18) / d;
+      f[i][0] += dx / d * push; f[i][1] += dy / d * push; f[j][0] -= dx / d * push; f[j][1] -= dy / d * push;
+    }
+    for (const [i, j, w] of springs) {
+      const dx = v[j][0] - v[i][0], dy = (v[j][1] - v[i][1]) / R, d = Math.hypot(dx, dy) || 1;
+      const pull = (d - rest / (1 + 0.15 * (w - 1))) * 0.12 * Math.min(w, 3);
+      f[i][0] += dx / d * pull; f[i][1] += dy / d * pull; f[j][0] -= dx / d * pull; f[j][1] -= dy / d * pull;
+    }
+    for (let i = 0; i < n; i++) {
+      const g = linked.has(i) ? 0.02 : 0.006;
+      f[i][0] += (cx - v[i][0]) * g; f[i][1] += (cy - v[i][1]) * g;
+      const L = Math.hypot(f[i][0], f[i][1]), m = Math.min(L, T) / (L || 1);
+      v[i][0] = Math.max(s / 2, Math.min(W - s / 2, v[i][0] + f[i][0] * m));
+      // a portrait reaches about half its size below its centre (the name arc sits above)
+      v[i][1] = Math.max(s * R / 2, Math.min(H - s * 0.52, v[i][1] + f[i][1] * m * R));
+    }
+  }
+  keys.forEach((k, i) => { const p = pos.get(k); p.s = s; p.x = v[i][0] - s / 2; p.y = v[i][1] - s * R / 2; });
 }
 // Nudge portraits that sit on a line between two others a little aside (and away from each other),
 // so lines never run through someone else. Each portrait stays close to its own place in the grid.
@@ -3207,7 +3265,7 @@ function renderKey() {
   const side = S.key && innerWidth > 900;
   stage.style.marginRight = side ? `calc(${Math.min(420, Math.round(innerWidth * .32))}px + 32px)` : "";
   document.getElementById("stageWrap").style.setProperty("--side", side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "0px");
-  document.querySelector("#v-screen .toolbar").style.marginRight = side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "";
+  document.querySelector("#v-screen .toolbar").style.marginRight = side ? (Math.min(420, Math.round(innerWidth * .32)) + 36) + "px" : "";
   if (!S.key) { k.hidden = true; layoutScreen(); return; }
   k.innerHTML = `<h3>How to read</h3>` + QUESTIONS.map((q, qi) => `<div class="fr"><div class="fr-q"><span class="fr-where">${signWhere(qi)}</span><b>${esc(q.text)}</b></div>
     <div class="fr-codes">${q.options.map((o, oi) => `<button class="kf" data-q="${qi}" data-o="${oi}" aria-pressed="false" title="${esc(o)}">${signChip(qi, oi)}<span>${esc(KEY_SHORT[qi][oi])}</span></button>`).join("")}</div></div>`).join("");
@@ -3243,7 +3301,7 @@ function connect() {
       for (const [id, p] of Object.entries(d.participants || {})) { const v = validPortrait(p); if (v) m.set(id, v); }
       S.live = m; hasPin = !!d.hasPin; onlineIds = new Set(d.online || []);
       const before = myGroup && S.groups ? JSON.stringify((myGroup() || {}).members || []) : "";
-      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null, prints: d.prints || [], pastGroups: d.pastGroups || [], screenLinks: !!(d.screen && d.screen.links), contactCount: d.contactCount || 0, printCount: d.printCount || 0 });
+      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null, prints: d.prints || [], printer: d.printer || {}, pastGroups: d.pastGroups || [], screenLinks: !!(d.screen && d.screen.links), contactCount: d.contactCount || 0, printCount: d.printCount || 0 });
       applyA3View();
       if (before !== JSON.stringify((myGroup() || {}).members || [])) retune();
       const mine = m.has(myId);
@@ -3257,7 +3315,7 @@ function connect() {
       else if (!d.keep) { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} }
       if (!d.ok && d.keep) { host = true; }
       renderHostTools(d.ok ? "" : (d.message || "Wrong PIN."));
-      hostNote = d.ok ? "" : (d.message || "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost(); if (!document.getElementById("v-print").hidden) renderPrint();
+      hostNote = d.ok ? "" : (d.message || "Wrong PIN."); if (!document.getElementById("v-host").hidden) renderHost();
     }
     if (d.t === "error") msg(d.message);
     if (d.t === "contact-ok" || d.t === "contact-removed" || d.t === "print-ok" || d.t === "mine") closingReply(d);
@@ -3270,7 +3328,7 @@ function refresh() {
   if (!document.getElementById("v-phone").hidden) renderPhone();
   if (!document.getElementById("v-screen").hidden) { updateToolbar(); renderScreen(); }
   if (!document.getElementById("v-host").hidden) renderHost();
-  if (!document.getElementById("v-print").hidden) renderPrint();
+  if (!document.getElementById("v-screen").hidden) { prReport(); prNext(); }
 }
 /* ================= eyes follow the pointer ================= */
 let lookX = null, lookY = null, lookQueued = false;

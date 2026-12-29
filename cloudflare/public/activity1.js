@@ -225,8 +225,8 @@ function visibleLinks() {
   // only when the portraits stand together: across sorted columns the lines would only confuse
   const show = S.mode === "together" && (S.phase === "search" || S.phase === "lobby" || S.phase === "closing" || (S.phase === "lifted" && S.screenLinks));
   if (!show) return out;
-  for (const g of S.groups || []) for (const [a, b] of g.found) add(a, b, S.phase === "search" ? "link" : "link");
-  for (const h of S.history || []) if (h.found) add(h.a, h.b, S.phase === "search" ? "link old" : "link");
+  for (const g of S.groups || []) for (const [a, b] of g.found) add(a, b, S.phase === "search" ? "link" : "link soft");
+  for (const h of S.history || []) if (h.found) add(h.a, h.b, S.phase === "search" ? "link old" : "link soft");
   return out;
 }
 function paintLinks() {
@@ -243,7 +243,9 @@ function paintLinks() {
     const m2 = [p[0] + (q[0] - p[0]) * 0.66 - nx * w * 0.6, p[1] + (q[1] - p[1]) * 0.66 - ny * w * 0.6];
     const l = document.createElementNS("http://www.w3.org/2000/svg", "path");
     l.setAttribute("d", `M${p[0].toFixed(1)} ${p[1].toFixed(1)} L${m1[0].toFixed(1)} ${m1[1].toFixed(1)} L${m2[0].toFixed(1)} ${m2[1].toFixed(1)} L${q[0].toFixed(1)} ${q[1].toFixed(1)}`);
-    l.setAttribute("class", cls); svg.appendChild(l);
+    // pairs who found each other in more than one round get a firmer line
+    const times = cls.includes("soft") ? (S.history || []).filter(x => x.found && ((x.a === a && x.b === b) || (x.a === b && x.b === a))).length : 0;
+    l.setAttribute("class", cls + (times >= 3 ? " w3" : times === 2 ? " w2" : "")); svg.appendChild(l);
   }
 }
 function renderGroupLabels() {
@@ -276,7 +278,7 @@ function renderGroupLabels() {
 function a1Banner() {
   const b = document.getElementById("a1Banner"); if (!b) return;
   if (S.phase === "lifted") { b.innerHTML = `<strong>${A3_TEXT.title}</strong><span>${A3_TEXT.body}</span>`; b.hidden = false; return; }
-  if (S.phase === "closing") { b.innerHTML = `<strong>Thank you</strong><span>Every line is a moment in which two of you found each other.</span>`; b.hidden = false; return; }
+  if (S.phase === "closing") { b.innerHTML = `<strong>Thank you for re-imagining the other person at the table.</strong><span>Every line is a moment where you found each other.<br>Think of the possibilities for connection!</span>`; b.hidden = false; return; }
   if (S.phase !== "search") { b.hidden = true; return; }
   b.innerHTML = `<strong>${A1_TEXT.title}</strong><span>${A1_TEXT.body}</span>`;
   b.hidden = false;
@@ -290,7 +292,25 @@ function hostPhaseButtons() {
   if (S.phase === "closing") return `<button class="btn ghost" id="hUnclose">Back to all portraits</button>`;
   return `<button class="btn primary" id="hStart">${S.round ? "Find each other again" : "Find each other"}</button><button class="btn" id="hLift">Lift the code</button><button class="btn ghost" id="hClose">Close the workshop</button>`;
 }
+// the shared screen: row two holds the three parts of the workshop (the current one dark,
+// the ones that cannot be reached from here light grey), row three what the current part offers
+function hostPhaseRow() {
+  const ph = S.phase, can = {
+    search: ph === "lobby", lift: ph === "lobby", close: ph === "lobby" || ph === "lifted",
+  };
+  const b = (id, label, key, cur) => `<button class="btn" id="${id}" ${cur ? 'aria-current="step" disabled' : can[key] ? "" : "disabled"}>${label}</button>`;
+  return b("hStart", S.round ? "Find each other again" : "Find each other", "search", ph === "search")
+    + b("hLift", "Lift the code", "lift", ph === "lifted")
+    + b("hClose", "Close the workshop", "close", ph === "closing");
+}
+function hostSubRow() {
+  if (S.phase === "search") return `<button class="btn primary" id="hNewRound">New round</button><button class="btn ghost" id="hVisual" aria-pressed="${S.allVisual}">Everyone by sight</button><button class="btn ghost" id="hEnd">Back to all portraits</button>`;
+  if (S.phase === "lifted") return `<button class="btn" id="hLinks" aria-pressed="${S.screenLinks}">${S.screenLinks ? "Hide our connections" : "Show our connections"}</button><button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button>`;
+  if (S.phase === "closing") return `<button class="btn ghost" id="hUnclose">Back to all portraits</button><button class="btn" id="hPrinter" aria-pressed="${!!PR.dev}">${PR.dev ? "Printer connected" : "Connect the printer"}</button>${PR.dev || (S.prints || []).length ? `<span class="host-note">${esc(printerLine())}</span>` : ""}`;
+  return "";
+}
 function bindHostPhaseButtons(root) {
+  if (root.querySelector("#hPrinter")) root.querySelector("#hPrinter").onclick = () => { if (!PR.dev) prConnect(); };
   const on = (id, f) => { const el = root.querySelector("#" + id); if (el) el.onclick = f; };
   on("hStart", () => hostCmd("start-search"));
   on("hNewRound", () => hostCmd("new-round"));
@@ -305,6 +325,15 @@ function bindHostPhaseButtons(root) {
 }
 
 /* ---------- the facilitator's remote on a phone: /host ---------- */
+function hostPrinterCard() {
+  const pr = S.printer || {}, q = S.prints || [];
+  const name = (j) => j.id === "test" ? "Test ticket" : (S.live.get(j.id) || {}).name || "someone";
+  const state = !pr.connected ? "Not connected. Connect it on the shared screen, under Close the workshop (in Chrome or Edge)."
+    : pr.paused ? `Paused. ${esc(pr.name)} waits until you resume.` : pr.busy ? `Printing for ${esc(pr.busy)}…` : `${esc(pr.name)} is ready.`;
+  return `<div class="host-card"><b>Printer</b><p class="ph-text">${state}${pr.note ? `<br>Last problem: ${esc(pr.note)}` : ""}</p>
+    <ul class="host-groups">${q.map(j => `<li>${esc(name(j))} <span class="ph-text">${new Date(j.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span> <button class="btn ghost" data-skip="${esc(j.id + "@" + j.at)}">Skip</button></li>`).join("") || `<li class="ph-text">No tickets waiting.</li>`}</ul>
+    <div class="host-buttons"><button class="btn${pr.paused ? " primary" : ""}" id="hPrPause">${pr.paused ? "Resume printing" : "Pause printing"}</button><button class="btn ghost" id="hPrTest">Print a test ticket</button></div></div>`;
+}
 let hostNote = "";
 function renderHost() {
   const el = document.getElementById("hostApp"); if (!el) return;
@@ -318,10 +347,11 @@ function renderHost() {
   }
   const groups = S.groups || [], done = groups.filter(g => g.complete).length;
   el.innerHTML = `<div class="ph-top"><span class="homelink">Facilitator</span><span>${S.live.size} portraits · ${onlineIds.size} phones online</span></div>
-    <div class="host-card"><b>${S.phase === "search" ? `Round ${S.round}: finding each other` : S.phase === "lifted" ? "The code is lifted" : "All portraits"}</b>
+    <div class="host-card"><b>${S.phase === "search" ? `Round ${S.round}: finding each other` : S.phase === "lifted" ? "The code is lifted" : S.phase === "closing" ? "Closing the workshop" : "All portraits"}</b>
       ${S.phase === "search" ? `<p class="ph-text">${done} of ${groups.length} groups have found each other.</p><ul class="host-groups">${groups.map(g => `<li><span class="dot" style="background:${GROUP_COLORS[groupIndex(g) % 8]}"></span>${esc(g.name || g.placeholder)} <small>${g.members.map(nameOf).map(esc).join(", ")}${g.complete ? " · complete" : ""}${g.visual ? " · by sight" : ""}</small></li>`).join("")}</ul>` : ""}
       <div class="host-buttons">${hostPhaseButtons()}</div></div>
-    <div class="host-card"><b>Staying in touch</b><p class="ph-text">${S.contactCount} people left an email address · ${S.printCount} asked for a printed ticket (they are printed on the <a href="/print">print station</a>).</p><div class="host-buttons"><button class="btn" id="hContacts">Show email addresses</button></div><div id="hContactList"></div></div>
+    <div class="host-card"><b>Staying in touch</b><p class="ph-text">${S.contactCount} people left an email address · ${S.printCount} asked for a printed ticket.</p><div class="host-buttons"><button class="btn" id="hContacts">Show email addresses</button></div><div id="hContactList"></div></div>
+    ${hostPrinterCard()}
     <div class="host-card"><b>Shared screen</b><div class="host-buttons"><button class="btn" id="hQr" aria-pressed="${S.screenQr}">${S.screenQr ? "Hide the join code" : "Let others join"}</button></div></div>
     <div class="host-card"><b>Sound</b><label class="ph-text">A pair counts as found when their tones are this loud (dB above the noise): <b id="hDbVal">${S.foundDb}</b>
       <input type="range" id="hDb" min="15" max="55" value="${S.foundDb}"></label><p class="ph-text">Lower it if people stand together but are not found; raise it if people are found too far apart.</p></div>
@@ -329,6 +359,9 @@ function renderHost() {
     <div class="host-card"><b>After the workshop</b><div class="host-buttons"><button class="btn ghost" id="hClear">Delete everything</button><button class="btn ghost" id="hLock">Log out on this phone</button></div></div>`;
   bindHostPhaseButtons(el);
   const on = (id, f) => { const x = document.getElementById(id); if (x) x.onclick = f; };
+  on("hPrPause", () => hostCmd("print-pause", { on: !(S.printer || {}).paused }));
+  on("hPrTest", () => hostCmd("print-test"));
+  el.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => { const [id, at] = b.dataset.skip.split("@"); hostCmd("print-done", { id, at: +at }); });
   on("hQr", () => hostCmd("qr", { on: !S.screenQr }));
   on("hContacts", () => hostCmd("contacts"));
   on("hLock", () => { host = false; hostPin = ""; try { localStorage.removeItem("lou-pin"); } catch (e) {} renderHost(); });
@@ -346,7 +379,7 @@ function renderClosingPhone() {
   const p = S.live.get(myId); if (!p) return false;
   let h = `<div class="ph-top"><span class="homelink">Hosting Data Portraits</span></div>
     <h2 style="font-size:34px">Thank you</h2>
-    <p class="ph-text" style="font-size:18px">for showing us who you are, and for finding each other.</p>
+    <p class="ph-text" style="font-size:18px">for re-imagining the other person at the table.</p>
     <div class="ph-portrait">${portraitSVG({ ...p, seed: hashStr(myId) }, identity, { label: "Your portrait" })}</div>
     <div class="ph-actions"><button class="btn primary" id="cPrint">Print my data portrait</button></div>
     <div class="host-card"><b>Stay in touch</b>`;

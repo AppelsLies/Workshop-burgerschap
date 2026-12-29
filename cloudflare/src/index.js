@@ -82,14 +82,22 @@ function complete(g) {
 // ---- activity 3: the code is lifted ----
 // Four categories stay: the white signs (from "ideas", layer 0), the loops (layer 1), the strokes (layer 2)
 // and the coloured stroke (layer 3). Each gets 2 or 3 codes, dealt out at random so every code is shared by at least two people.
-const A3_CATS = [{ layer: 0, variants: 6, codes: 3 }, { layer: 1, variants: 4, codes: 3 }, { layer: 2, variants: 2, codes: 2 }, { layer: 3, variants: 5, codes: 3 }];
+// the layers whose marks the code is lifted from, with how many different marks each one has
+const A3_LAYERS = [{ layer: 0, variants: 6 }, { layer: 1, variants: 4 }, { layer: 2, variants: 2 }, { layer: 3, variants: 5 }];
+// one category that everyone shares, then categories with two and three signs, by group size
+const a3Plan = (n) => n >= 15 ? [1, 2, 3] : n >= 10 ? [1, 2, 2] : [1, 2];
 const ROLES = ["key", "sort", "label"];
 function shuffled(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function liftCode(ids) {
-  const cats = A3_CATS.map(c => {
-    const k = Math.max(1, Math.min(c.codes, Math.floor(ids.length / 2)));
-    return { layer: c.layer, codes: shuffled([...Array(c.variants).keys()]).slice(0, k) };
-  });
+  // give the categories with the most signs first pick of the layers that have that many marks
+  const plan = a3Plan(ids.length).map((k, order) => ({ k: Math.max(1, Math.min(k, Math.floor(ids.length / 2))), order }));
+  const free = shuffled(A3_LAYERS), chosen = [];
+  for (const c of [...plan].sort((a, b) => b.k - a.k)) {
+    const i = free.findIndex(l => l.variants >= c.k);
+    chosen.push({ order: c.order, layer: free[i].layer, codes: shuffled([...Array(free[i].variants).keys()]).slice(0, c.k) });
+    free.splice(i, 1);
+  }
+  const cats = chosen.sort((a, b) => a.order - b.order).map(c => ({ layer: c.layer, codes: c.codes }));
   const codes = Object.fromEntries(ids.map(id => [id, []]));
   cats.forEach((c, ci) => shuffled(ids).forEach((id, i) => { codes[id][ci] = i % c.codes.length; }));
   return { cats, codes, labels: { cats: cats.map(() => ""), codes: cats.map(c => c.codes.map(() => "")) }, roles: { key: null, sort: null, label: null }, req: {}, view: { mode: "together", cat: 0, filter: null } };
@@ -118,6 +126,7 @@ export class Workshop extends DurableObject {
       contactCount: Object.keys(s.contacts).length, printCount: s.prints.length,
       // the print queue holds only who asked and when; the print station draws the ticket itself
       prints: s.prints.filter(p => !p.done).map(p => ({ id: p.id, at: p.at })),
+      printer: s.printer || { paused: false, connected: false },
       pastGroups: s.pastGroups || [],
     };
   }
@@ -297,6 +306,12 @@ export class Workshop extends DurableObject {
       if (m.cmd === "links") { s.screen.links = !s.screen.links; return done(); }
       if (m.cmd === "close") { s.phase = "closing"; return done(); }
       if (m.cmd === "unclose") { s.phase = "lobby"; return done(); }
+      if (m.cmd === "print-test") { s.prints.push({ id: "test", at: Date.now(), done: false }); return done(); }
+      if (m.cmd === "print-pause") { s.printer = { ...(s.printer || {}), paused: !!m.on }; return done(); }
+      if (m.cmd === "printer-status") {
+        s.printer = { ...(s.printer || {}), connected: !!m.connected, name: String(m.name || "").slice(0, 30), busy: String(m.busy || "").slice(0, 40), note: String(m.note || "").slice(0, 120) };
+        this.broadcast(); return;
+      }
       if (m.cmd === "print-done") { for (const p of s.prints) if (p.at === m.at && p.id === m.id) p.done = true; await this.save(); this.broadcast(); return; }
       if (m.cmd === "contacts") return reply({ t: "contacts", list: Object.values(s.contacts).map(c => ({ name: c.name, email: c.email })) });
       // the facilitator can steer the screen and write labels at any time
