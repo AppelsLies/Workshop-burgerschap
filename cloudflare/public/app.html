@@ -109,7 +109,7 @@ a.btn { color: var(--fg); }
 .toolbar label { font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .tb-row2 { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .tb-row2:empty, .tb-row2:has(label[hidden]):has(#ownerTools:empty) { display: none; }
-.toolbar .count { min-width: 0; overflow-wrap: anywhere; margin-left: auto; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.toolbar .count { min-width: 0; overflow-wrap: anywhere; margin-right: 10px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stage-wrap { position: relative; overflow: hidden; }
 #stage { position: absolute; inset: 0; margin: 16px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
 #threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
@@ -279,7 +279,7 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
 <div id="v-host" class="view" hidden><div class="wrap" id="hostApp" style="max-width:520px;margin:0 auto;display:grid;gap:16px"></div></div>
 <div id="v-screen" class="view" hidden>
   <div class="toolbar">
-    <span class="brand">Hosting Data Portraits</span>
+    <span class="brand">Hosting Data Portraits</span><span class="count" id="count"></span>
     <button class="btn" id="bFull" aria-pressed="false">Full screen</button>
     <button class="btn" id="bJoin" aria-pressed="false">Let others join</button>
     <button class="btn" id="bKey" aria-pressed="false">Filter</button>
@@ -289,7 +289,6 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
     <button class="btn" id="bPrompt" hidden>Next assignment</button>
     <button class="btn" id="bLift" aria-pressed="false" hidden>Lift the code</button>
     <span class="sep"></span>
-    <span class="count" id="count"></span>
     <div class="tb-row2"><label><input type="checkbox" id="cbEx" checked> Example portraits</label><span id="ownerTools"></span></div>
   </div>
   <div class="stage-wrap" id="stageWrap">
