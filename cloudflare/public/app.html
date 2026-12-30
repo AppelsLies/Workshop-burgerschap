@@ -3197,7 +3197,7 @@ function layoutClusters(items) {
     }
     const groups = new Map();
     for (const k of nodes) (groups.get(com.get(k)) || groups.set(com.get(k), []).get(com.get(k))).push(k);
-    for (const ks of groups.values()) { if (ks.length > 1) take(ks, "disc"); }
+    for (const ks of groups.values()) { if (ks.length > 1) take(ks, "ring"); }
     // how strongly two groups are tied: the number of lines between them
     out.pull = (A, B) => { let n = 0; for (const a of A.keys) for (const b of B.keys) n += adj.get(a)?.get(b) || 0; return n; };
   }
@@ -3238,7 +3238,7 @@ function packClusters(pos, clusters, W, H) {
   const C = clusters.map((_, i) => cen.get(i));
   for (let it = 0; it < 400; it++) {
     for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
-      const apart = clusters[i].keys.length > 1 && clusters[j].keys.length > 1 ? (clusters.ties ? 1.5 : 0.75) : (clusters.ties ? 0.5 : 0.15);
+      const apart = clusters[i].keys.length > 1 && clusters[j].keys.length > 1 ? (clusters.ties ? 0.8 : 0.75) : (clusters.ties ? 0.3 : 0.15);
       const need = clusters[i].rho + clusters[j].rho + apart;
       const dx = C[i][0] - C[j][0], dy = C[i][1] - C[j][1], d = Math.hypot(dx, dy) || 0.01;
       if (d < need) { const f = (need - d) / 2 / d, wi = clusters[j].rho / (clusters[i].rho + clusters[j].rho); C[i][0] += dx * f * 2 * wi; C[i][1] += dy * f * 2 * wi; C[j][0] -= dx * f * 2 * (1 - wi); C[j][1] -= dy * f * 2 * (1 - wi); }
@@ -3246,19 +3246,71 @@ function packClusters(pos, clusters, W, H) {
     // groups that share many lines drift towards each other
     for (let i = 0; i < C.length; i++) if (clusters[i].ties) for (let j = i + 1; j < C.length; j++) {
       const t = clusters[i].ties[j]; if (!t) continue;
-      const need = clusters[i].rho + clusters[j].rho + 0.75, dx = C[j][0] - C[i][0], dy = C[j][1] - C[i][1], d = Math.hypot(dx, dy) || 0.01;
+      const need = clusters[i].rho + clusters[j].rho + 0.5, dx = C[j][0] - C[i][0], dy = C[j][1] - C[i][1], d = Math.hypot(dx, dy) || 0.01;
       if (d > need) { const f = Math.min(0.08, 0.012 * t) * (d - need) / d; C[i][0] += dx * f; C[i][1] += dy * f; C[j][0] -= dx * f; C[j][1] -= dy * f; }
     }
     for (const c of C) { c[0] -= c[0] * 0.02; c[1] -= c[1] * 0.02 * aspect * aspect; }
   }
+  // every portrait's place, in portrait sizes
+  const P = new Map();
+  clusters.forEach((c, i) => c.keys.forEach((k, j) => P.set(k, [C[i][0] + c.pts[j][0], C[i][1] + c.pts[j][1]])));
+  // in the network: heads step off lines that run between two others, while keeping room around each other
+  if (clusters.ties) {
+    const L = visibleLinks().map(([a, b]) => ["live-" + a, "live-" + b]).filter(([a, b]) => P.has(a) && P.has(b));
+    const keys = [...P.keys()], home = new Map(keys.map(k => [k, P.get(k).slice()]));
+    const grp = new Map(); clusters.forEach((c, i) => c.keys.forEach(k => grp.set(k, i)));
+    // how close lines come to heads that are not their own ends (the closer, the worse)
+    const badness = () => { let h = 0; for (const [k, v] of P) for (const [a, b] of L) {
+      if (a === k || b === k) continue; const A = P.get(a), B = P.get(b), ex = B[0] - A[0], ey = B[1] - A[1];
+      const t = ((v[0] - A[0]) * ex + (v[1] - A[1]) * ey) / (ex * ex + ey * ey || 1); if (t <= 0.02 || t >= 0.98) continue;
+      const d = Math.hypot(v[0] - A[0] - t * ex, v[1] - A[1] - t * ey); if (d < 0.5) h += 0.5 - d; } return h; };
+    // each ring turns to where the lines of others pass it best, a few times round
+    for (let round = 0; round < 3; round++) clusters.forEach((c, i) => {
+      if (c.shape !== "ring" || c.keys.length < 2) return;
+      let best = 0, bestB = Infinity;
+      for (let r = 0; r < 24; r++) {
+        const a = r * Math.PI * 2 / 24, ca = Math.cos(a), sa = Math.sin(a);
+        c.keys.forEach((k, j) => { const [x, y] = c.pts[j]; P.set(k, [C[i][0] + x * ca - y * sa, C[i][1] + x * sa + y * ca]); });
+        const b = badness(); if (b < bestB - 1e-9) { bestB = b; best = a; }
+      }
+      const ca = Math.cos(best), sa = Math.sin(best);
+      c.pts = c.pts.map(([x, y]) => [x * ca - y * sa, x * sa + y * ca]);
+      c.keys.forEach((k, j) => P.set(k, [C[i][0] + c.pts[j][0], C[i][1] + c.pts[j][1]]));
+    });
+    keys.forEach(k => home.set(k, P.get(k).slice()));
+    for (let it = 0; it < 300; it++) {
+      for (const k of keys) {
+        const v = P.get(k);
+        for (const [a, b] of L) {
+          if (a === k || b === k) continue;
+          const A = P.get(a), B = P.get(b), ex = B[0] - A[0], ey = B[1] - A[1], L2 = ex * ex + ey * ey || 1;
+          const t = ((v[0] - A[0]) * ex + (v[1] - A[1]) * ey) / L2; if (t <= 0.02 || t >= 0.98) continue;
+          const px = A[0] + t * ex, py = A[1] + t * ey; let dx = v[0] - px, dy = v[1] - py; const d = Math.hypot(dx, dy);
+          const clear = 0.46; if (d >= clear) continue;
+          // a line inside the head's own group pushes firmly, a long line between other groups gently
+          const own = grp.get(a) === grp.get(k) && grp.get(b) === grp.get(k);
+          if (d < 1e-3) { dx = -ey; dy = ex; } const n = Math.hypot(dx, dy) || 1, f = (clear - d) * (own ? 0.35 : 0.25);
+          v[0] += dx / n * f; v[1] += dy / n * f;
+          if (own) { A[0] -= dx / n * f * 0.15; A[1] -= dy / n * f * 0.15; B[0] -= dx / n * f * 0.15; B[1] -= dy / n * f * 0.15; }
+        }
+        // stay with your own group: free inside it, pulled back once you drift beyond its edge
+        const gi = grp.get(k), g = C[gi], r = clusters[gi].rho - 0.45, ox = v[0] - g[0], oy = v[1] - g[1], od = Math.hypot(ox, oy);
+        if (od > r) { const f = (od - r) / od * 0.08; v[0] -= ox * f; v[1] -= oy * f; }
+      }
+      for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+        const p = P.get(keys[i]), q = P.get(keys[j]), dx = p[0] - q[0], dy = p[1] - q[1], d = Math.hypot(dx, dy) || 0.01;
+        if (d < 1.05) { const f = (1.05 - d) / 2 / d; p[0] += dx * f; p[1] += dy * f; q[0] -= dx * f; q[1] -= dy * f; }
+      }
+    }
+  }
   // scale to the stage: one portrait is s pixels; heads reach about 0.45 above and 0.55 below their centre
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  clusters.forEach((c, i) => c.pts.forEach(p => { const x = C[i][0] + p[0], y = C[i][1] + p[1]; x0 = Math.min(x0, x - 0.5); x1 = Math.max(x1, x + 0.5); y0 = Math.min(y0, y - 0.45); y1 = Math.max(y1, y + 0.55); }));
+  P.forEach(([x, y]) => { x0 = Math.min(x0, x - 0.5); x1 = Math.max(x1, x + 0.5); y0 = Math.min(y0, y - 0.45); y1 = Math.max(y1, y + 0.55); });
   const cap = Math.min(220, pos.get(clusters[0].keys[0]).s * 1.35);
   const s = Math.min(cap, W / (x1 - x0), H / (y1 - y0));
   const offX = (W - (x1 - x0) * s) / 2 - x0 * s, offY = (H - (y1 - y0) * s) / 2 - y0 * s;
   clusters.forEach((c, i) => c.keys.forEach((k, j) => {
-    const p = pos.get(k), x = offX + (C[i][0] + c.pts[j][0]) * s, y = offY + (C[i][1] + c.pts[j][1]) * s;
+    const p = pos.get(k), x = offX + P.get(k)[0] * s, y = offY + P.get(k)[1] * s;
     p.s = s; p.x = x - s / 2; p.y = y - s * 0.45;
   }));
 }
