@@ -136,7 +136,9 @@ function prDate(d = new Date()) {
   const n = d.getDate(), th = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th";
   return `${n}${th} of ${d.toLocaleDateString("en-GB", { month: "long" })} ${d.getFullYear()}`;
 }
-const PR_CLOSING = "I connect in diverse ways to everyone around me.";
+// the closing verse, after lines by Ruth Vandersteene
+const PR_CLOSING = ["This workshop was about the deep bits of life, I think.", "Fumbling with connection.", "Connection often speaks gibberish.", "But today, she became."];
+const PR_CREDIT = "inspired by Ruth Vandersteene";
 // the name along the top left of the head, as on the screen: one arc per word, outer word first
 function prNameArc(ctx, name, x0, y0, k, F) {
   const words = name.trim().split(/\s+|(?<=-)/).filter(Boolean).slice(0, 3);
@@ -167,8 +169,8 @@ async function prTicket(p, id) {
   await Promise.all(["300", "400", "500", "600"].map(w => document.fonts.load(`${w} 20px Oswald`).catch(() => {})));
   let y = 10;
   const text = (s, font, size, opt = {}) => {
-    ctx.font = `${opt.italic ? "italic " : ""}${opt.weight || 400} ${size}px ${font}`; ctx.textAlign = opt.center ? "center" : "left";
-    for (const l of prWrap(ctx, s, W - 2 * M - (opt.indent || 0))) { ctx.fillText(l, opt.center ? W / 2 : M + (opt.indent || 0), y); y += Math.round(size * (opt.lh || 1.25)); }
+    ctx.font = `${opt.italic ? "italic " : ""}${opt.weight || 400} ${size}px ${font}`; ctx.textAlign = opt.center ? "center" : opt.right ? "right" : "left";
+    for (const l of prWrap(ctx, s, W - 2 * M - (opt.indent || 0))) { ctx.fillText(l, opt.center ? W / 2 : opt.right ? W - M : M + (opt.indent || 0), y); y += Math.round(size * (opt.lh || 1.25)); }
   };
   const rule = (dash) => { y += 4; ctx.save(); ctx.lineWidth = 2; if (dash) ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(M, y); ctx.lineTo(W - M, y); ctx.stroke(); ctx.restore(); y += 16; };
   const heading = (s) => { text(s, F, 23, { weight: 600, lh: 1.2 }); y += 6; };
@@ -202,7 +204,9 @@ async function prTicket(p, id) {
   const signs = prNewSigns(id);
   if (signs.length) { rule(true); heading("I connect with this group through"); numbered(signs); }
   rule();
-  text(PR_CLOSING, F, 22, { weight: 400, center: true, lh: 1.25 });
+  for (const line of PR_CLOSING) { text(line, F, 18, { weight: 400, center: true, lh: 1.3 }); y += 2; }
+  y += 6;
+  text(PR_CREDIT, F, 15, { weight: 300, italic: true, right: true });
   y += 70; // paper to tear off
 
   // crop; the portrait turns its greys into dots (Atkinson dithering) so the grey head prints
