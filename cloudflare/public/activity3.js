@@ -3,8 +3,8 @@
 // every category and every sign a new name. Three roles steer the shared screen from a phone.
 
 const A3_TEXT = {
-  title: "Your data portrait is still yours, but its data has been shuffled.",
-  body: "The signs no longer mean what they meant before.<br>Together, give new meaning to your togetherness: name every category, and every sign within it.",
+  title: "The data has been shuffled!",
+  body: "How do you connect with the other now?<br>Re-imagine your togetherness:<br>Name every category, and every sign within it.",
 };
 const A3_ROLES = {
   key: { ask: "Let me steer the filter", title: "You steer the filter", help: "Tap a sign: the portraits that carry it light up on the shared screen. Tap it again to let go." },
@@ -99,7 +99,7 @@ function renderLiftedPhone() {
   phone.querySelectorAll("[data-sort]").forEach(b => b.onclick = () => { const c = +b.dataset.sort; send({ t: "view", id: myId, mode: c < 0 ? "together" : "sort", cat: Math.max(0, c) }); });
   phone.querySelectorAll("[data-lcat]").forEach(i => {
     const save = () => send({ t: "label", id: myId, cat: +i.dataset.lcat, code: i.dataset.lcode != null ? +i.dataset.lcode : -1, text: i.value });
-    i.onchange = save; i.onkeydown = (e) => { if (e.key === "Enter") { save(); i.blur(); } };
+    i.onchange = save; i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); i.blur(); } };
   });
   // when I asked for a role and the holder does not answer (20 s) or asked for a moment (30 s), take it over
   clearTimeout(a3Timer);
@@ -115,7 +115,7 @@ function renderLiftedPhone() {
 function renderKeyLifted() {
   const k = document.getElementById("keyPanel"), a3 = S.a3;
   // the facilitator is typing a name in the key: leave the panel alone until they are done
-  if (k.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  if (k.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
   const side = innerWidth > 900;
   stage.style.marginRight = side ? `calc(${Math.min(420, Math.round(innerWidth * .32))}px + 32px)` : "";
   document.getElementById("stageWrap").style.setProperty("--side", side ? Math.min(420, Math.round(innerWidth * .32)) + "px" : "0px");
@@ -125,18 +125,18 @@ function renderKeyLifted() {
       ${host ? `<input class="a3-host-in" data-hcat="${ci}" maxlength="40" placeholder="Category ${String.fromCharCode(65 + ci)}" value="${esc(a3.labels.cats[ci])}">` : `<b class="${a3.labels.cats[ci] ? "" : "a3-unnamed"}">${esc(catName(ci))}</b>`}
       <div class="minis">${c.codes.map((_, j) => {
         const on = a3.view.filter && a3.view.filter.cat === ci && a3.view.filter.code === j;
-        return `<button class="kf" data-cat="${ci}" data-code="${j}" aria-pressed="${on}" ${host ? "" : "tabindex=\"-1\""}><figure>${signMini(ci, j)}<figcaption class="${a3.labels.codes[ci][j] ? "" : "a3-unnamed"}">${host ? `<input class="a3-host-in small" data-hcat="${ci}" data-hcode="${j}" maxlength="40" placeholder="Sign ${j + 1}" value="${esc(a3.labels.codes[ci][j])}">` : esc(codeName(ci, j))}</figcaption></figure></button>`;
+        return `<button class="kf" data-cat="${ci}" data-code="${j}" aria-pressed="${on}" ${host ? "" : "tabindex=\"-1\""}><figure>${signMini(ci, j)}<figcaption class="${a3.labels.codes[ci][j] ? "" : "a3-unnamed"}">${host ? `<textarea class="a3-host-in small" rows="2" data-hcat="${ci}" data-hcode="${j}" maxlength="40" placeholder="Sign ${j + 1}">${esc(a3.labels.codes[ci][j])}</textarea>` : esc(codeName(ci, j))}</figcaption></figure></button>`;
       }).join("")}</div></div>`).join("");
   k.hidden = false; k.classList.toggle("side", side);
   if (host) {
     k.querySelectorAll(".kf").forEach(b => b.onclick = (e) => {
-      if (e.target.tagName === "INPUT") return;
+      if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
       const f = a3.view.filter, ci = +b.dataset.cat, j = +b.dataset.code;
       hostCmd("view", { filter: f && f.cat === ci && f.code === j ? null : { cat: ci, code: j } });
     });
     k.querySelectorAll(".a3-host-in").forEach(i => {
       const save = () => hostCmd("label", { cat: +i.dataset.hcat, code: i.dataset.hcode != null ? +i.dataset.hcode : -1, text: i.value });
-      i.onchange = save; i.onkeydown = (e) => { if (e.key === "Enter") { save(); i.blur(); } };
+      i.onchange = save; i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); i.blur(); } };
       i.onclick = (e) => e.stopPropagation();
     });
   }

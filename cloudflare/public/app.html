@@ -189,6 +189,17 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
 .a3-host-in.small { font-weight: 400; font-size: 12px; padding: 3px 5px; width: 92px; }
 .panel.side .kf figure { width: 96px; }
 .panel.side .kf figure svg { width: 92px; }
+/* the lifted code in the side panel: everything fits the width, long names wrap instead of scrolling */
+.panel.side { overflow-x: hidden; box-sizing: border-box; align-content: start; }
+.panel.side .key-row { align-content: start; }
+.panel.side .key-row .minis { gap: 4px; }
+.panel.side .key-row .kf figure { width: 82px; margin: 0; }
+.panel.side .key-row .kf figure svg { width: 78px; height: auto; }
+.key-row figcaption { overflow-wrap: anywhere; hyphens: auto; }
+.a3-host-in { box-sizing: border-box; max-width: 100%; }
+.a3-host-in.small { width: 100%; resize: none; overflow: hidden; line-height: 1.2; font-family: inherit; text-align: center; }
+.panel.side .key-row { gap: 4px; }
+.panel.side .key-row .a3-host-in:not(.small) { padding: 6px 10px; font-size: 15px; }
 .a3-ask { display: grid; gap: 8px; }
 .a3-ask .btn { display: grid; gap: 2px; text-align: left; }
 .a3-ask small { font-weight: 400; color: var(--muted); font-size: 13px; }
@@ -3125,72 +3136,100 @@ function layoutScreen() {
       x += w + gapX;
     });
   }
-  // in circles the lines run across the middle, so nobody needs to step aside from them
-  if (S.mode === "together" && S.phase !== "search") networkArrange(pos, R, W, H);
-  else if (S.mode === "together") relaxAroundLinks(pos, R);
+  // who belongs together stands together; otherwise the grid stays, and portraits only step aside from lines
+  if (S.mode === "together") { const cl = layoutClusters(items); if (cl) packClusters(pos, cl, W, H); else relaxAroundLinks(pos, R); }
   for (const [k, el] of cards) { const p = pos.get(k); if (!p) continue; p.y += topPad; el.style.width = (p.s * pad) + "px"; el.style.transform = `translate(${p.x + p.s * (1 - pad) / 2}px, ${p.y}px)`; el._pos = p; }
   drawThreads(); drawLinks(); renderGroupLabels();
 }
-// After the search the lines stay as memories. The grid stays the base, but everyone who is
-// connected (directly or through others) gathers in a circle, as in the opening of Nicky Case's
-// "The Wisdom and/or Madness of Crowds"; lines then run across the circle instead of along a row.
-// Circles and loose portraits are laid out in centred rows that fill the whole stage.
-function networkArrange(pos, R, W, H) {
-  const links = visibleLinks(); if (!links.length) return;
-  const keys = [...pos.keys()], idx = new Map(keys.map((k, i) => [k, i])), n = keys.length;
-  const adj = keys.map(() => new Map());
-  for (const [a, b] of links) {
-    const i = idx.get("live-" + a), j = idx.get("live-" + b); if (i == null || j == null) continue;
-    adj[i].set(j, (adj[i].get(j) || 0) + 1); adj[j].set(i, (adj[j].get(i) || 0) + 1);
-  }
-  // connected groups, each ordered around its circle so that strong ties sit side by side
-  const seen = new Set(), clusters = [];
-  for (let i = 0; i < n; i++) {
-    if (seen.has(i)) continue;
-    const comp = [i]; seen.add(i);
-    for (let q = 0; q < comp.length; q++) for (const j of adj[comp[q]].keys()) if (!seen.has(j)) { seen.add(j); comp.push(j); }
-    if (comp.length > 2) {
-      const left = new Set(comp), ring = [comp.reduce((a, b) => adj[b].size > adj[a].size ? b : a)]; left.delete(ring[0]);
+// Who stands together on the stage:
+// - during the search, everyone who has found each other forms a patch (the dark lines, not the dotted ones);
+// - while the code is lifted, the groups of the last category that got a name (one patch when everyone shares it);
+// - otherwise, when the connections are shown, everyone who is connected forms a circle, as in the opening of
+//   Nicky Case's "The Wisdom and/or Madness of Crowds", so the lines run across the circle.
+function layoutClusters(items) {
+  const keys = items.map(p => p.key), has = new Set(keys), taken = new Set(), out = [];
+  const take = (ks, shape) => { ks = ks.filter(k => has.has(k) && !taken.has(k)); if (ks.length < 2) return; ks.forEach(k => taken.add(k)); out.push({ keys: ks, shape }); };
+  if (S.phase === "lifted" && S.a3) {
+    let L = -1; S.a3.cats.forEach((_, ci) => { if (S.a3.labels.cats[ci]) L = ci; });
+    if (L < 0) return null;
+    const by = new Map();
+    for (const k of keys) { const c = S.a3.codes[k.slice(5)]; if (!c) continue; (by.get(c[L]) || by.set(c[L], []).get(c[L])).push(k); }
+    for (const ks of by.values()) take(ks, "disc");
+  } else if (S.phase === "search") {
+    for (const g of S.groups || []) for (const id of g.members) if (!taken.has("live-" + id)) take([...componentOf(g, id)].map(x => "live-" + x), "disc");
+  } else {
+    const links = visibleLinks(); if (!links.length) return null;
+    const adj = new Map(keys.map(k => [k, new Map()]));
+    for (const [a, b] of links) { const A = adj.get("live-" + a), B = adj.get("live-" + b); if (!A || !B) continue; A.set("live-" + b, (A.get("live-" + b) || 0) + 1); B.set("live-" + a, (B.get("live-" + a) || 0) + 1); }
+    const seen = new Set();
+    for (const k of keys) {
+      if (seen.has(k)) continue;
+      const comp = [k]; seen.add(k);
+      for (let q = 0; q < comp.length; q++) for (const j of adj.get(comp[q]).keys()) if (!seen.has(j)) { seen.add(j); comp.push(j); }
+      if (comp.length < 3) { take(comp, "disc"); continue; }
+      // around the circle, strong ties sit side by side
+      const left = new Set(comp), ring = [comp.reduce((a, b) => adj.get(b).size > adj.get(a).size ? b : a)]; left.delete(ring[0]);
       while (left.size) {
         const last = ring[ring.length - 1]; let best = null, bw = -1;
-        for (const j of left) { const w = (adj[last].get(j) || 0) * 10 + [...adj[j].keys()].filter(x => ring.includes(x)).length; if (w > bw) { bw = w; best = j; } }
+        for (const j of left) { const w = (adj.get(last).get(j) || 0) * 10 + [...adj.get(j).keys()].filter(x => ring.includes(x)).length; if (w > bw) { bw = w; best = j; } }
         ring.push(best); left.delete(best);
       }
-      clusters.push(ring);
-    } else clusters.push(comp);
-  }
-  // keep the grid's order: a cluster sits where its first member stood
-  clusters.sort((a, b) => Math.min(...a) - Math.min(...b));
-  const radius = (m, s) => m < 2 ? 0 : m === 2 ? s * 0.5 : Math.max(s * 0.6, s * 1.02 / (2 * Math.sin(Math.PI / m)));
-  // a portrait reaches from about 0.41 of its size above its centre to 0.52 below
-  const box = (c, s) => c.length < 2 ? [s, s * 0.95] : c.length === 2 ? [s * 2, s * 0.95] : [2 * radius(c.length, s) + s, 2 * radius(c.length, s) + s * 0.95];
-  const pack = (s) => {
-    const rows = []; let row = [], w = 0;
-    for (const c of clusters) { const [bw] = box(c, s); if (row.length && w + bw > W) { rows.push(row); row = []; w = 0; } row.push(c); w += bw; }
-    if (row.length) rows.push(row);
-    const hs = rows.map(r => Math.max(...r.map(c => box(c, s)[1])));
-    return { rows, hs, total: hs.reduce((a, b) => a + b, 0), wide: Math.max(...rows.map(r => r.reduce((a, c) => a + box(c, s)[0], 0))) };
-  };
-  let lo = 20, hi = Math.min(220, pos.get(keys[0]).s * 1.2);
-  for (let it = 0; it < 26; it++) { const mid = (lo + hi) / 2, p = pack(mid); if (p.total <= H && p.wide <= W) lo = mid; else hi = mid; }
-  const s = lo, P = pack(s), gapY = (H - P.total) / (P.rows.length + 1);
-  let y = gapY;
-  P.rows.forEach((row, ri) => {
-    const rw = row.reduce((a, c) => a + box(c, s)[0], 0), gapX = (W - rw) / (row.length + 1);
-    let x = gapX;
-    for (const c of row) {
-      const [bw] = box(c, s), cx = x + bw / 2, cy = y + P.hs[ri] / 2 - s * 0.05, r = radius(c.length, s);
-      // a circle alone in its row may widen into an oval, so a wide screen gives its lines more air
-      const ex = row.length === 1 && c.length > 2 ? Math.max(1, Math.min(1.6, (W - s * 1.2) / (2 * r))) : 1;
-      c.forEach((i, k) => {
-        const a = c.length === 2 ? Math.PI * k : -Math.PI / 2 + (2 * Math.PI * k) / c.length;
-        const px = cx + r * ex * Math.cos(a), py = cy + r * Math.sin(a);
-        const p = pos.get(keys[i]); p.s = s; p.x = px - s / 2; p.y = py - s * R / 2;
-      });
-      x += bw + gapX;
+      take(ring, "ring");
     }
-    y += P.hs[ri] + gapY;
-  });
+  }
+  if (!out.length) return null;
+  for (const k of keys) if (!taken.has(k)) out.push({ keys: [k], shape: "single" });
+  return out;
+}
+// Lay the clusters out like pebbles: each cluster is a round patch (in units of one portrait), the patches
+// are pushed apart and drawn gently to the middle, wider than high to suit the screen, then scaled to fit.
+function packClusters(pos, clusters, W, H) {
+  const gap = 1.08;   // distance between two neighbouring portraits, in portrait sizes
+  for (const c of clusters) {
+    const m = c.keys.length;
+    if (c.shape === "ring" && m > 2) {
+      const r = gap / (2 * Math.sin(Math.PI / m));
+      c.pts = c.keys.map((_, k) => { const a = -Math.PI / 2 + 2 * Math.PI * k / m; return [r * Math.cos(a), r * Math.sin(a)]; });
+    } else if (m === 1) c.pts = [[0, 0]];
+    else {
+      // a filled patch: a sunflower spiral, then shaken until nobody overlaps
+      const pts = c.keys.map((_, k) => { const r = 0.56 * Math.sqrt(k + 0.5), a = k * 2.39996; return [r * Math.cos(a), r * Math.sin(a)]; });
+      for (let it = 0; it < 120; it++) {
+        for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) {
+          const dx = pts[i][0] - pts[j][0], dy = pts[i][1] - pts[j][1], d = Math.hypot(dx, dy) || 0.01;
+          if (d < gap) { const f = (gap - d) / 2 / d; pts[i][0] += dx * f; pts[i][1] += dy * f; pts[j][0] -= dx * f; pts[j][1] -= dy * f; }
+        }
+        for (const p of pts) { p[0] *= 0.985; p[1] *= 0.985; }
+      }
+      const cx = pts.reduce((a, p) => a + p[0], 0) / m, cy = pts.reduce((a, p) => a + p[1], 0) / m;
+      c.pts = pts.map(p => [p[0] - cx, p[1] - cy]);
+    }
+    c.rho = Math.max(...c.pts.map(p => Math.hypot(p[0], p[1]))) + 0.55;
+  }
+  // the biggest patches start in the middle, the rest on a spiral around them, in the order of the grid
+  const order = clusters.map((c, i) => i).sort((a, b) => clusters[b].keys.length - clusters[a].keys.length || a - b);
+  const aspect = Math.max(1, W / H), cen = new Map();
+  order.forEach((ci, k) => { const r = 1.2 * Math.sqrt(k), a = k * 2.39996; cen.set(ci, [r * Math.cos(a) * aspect, r * Math.sin(a)]); });
+  const C = clusters.map((_, i) => cen.get(i));
+  for (let it = 0; it < 400; it++) {
+    for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
+      const apart = clusters[i].keys.length > 1 && clusters[j].keys.length > 1 ? 0.75 : 0.15;
+      const need = clusters[i].rho + clusters[j].rho + apart;
+      const dx = C[i][0] - C[j][0], dy = C[i][1] - C[j][1], d = Math.hypot(dx, dy) || 0.01;
+      if (d < need) { const f = (need - d) / 2 / d, wi = clusters[j].rho / (clusters[i].rho + clusters[j].rho); C[i][0] += dx * f * 2 * wi; C[i][1] += dy * f * 2 * wi; C[j][0] -= dx * f * 2 * (1 - wi); C[j][1] -= dy * f * 2 * (1 - wi); }
+    }
+    for (const c of C) { c[0] -= c[0] * 0.02; c[1] -= c[1] * 0.02 * aspect * aspect; }
+  }
+  // scale to the stage: one portrait is s pixels; heads reach about 0.45 above and 0.55 below their centre
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  clusters.forEach((c, i) => c.pts.forEach(p => { const x = C[i][0] + p[0], y = C[i][1] + p[1]; x0 = Math.min(x0, x - 0.5); x1 = Math.max(x1, x + 0.5); y0 = Math.min(y0, y - 0.45); y1 = Math.max(y1, y + 0.55); }));
+  const cap = Math.min(220, pos.get(clusters[0].keys[0]).s * 1.35);
+  const s = Math.min(cap, W / (x1 - x0), H / (y1 - y0));
+  const offX = (W - (x1 - x0) * s) / 2 - x0 * s, offY = (H - (y1 - y0) * s) / 2 - y0 * s;
+  clusters.forEach((c, i) => c.keys.forEach((k, j) => {
+    const p = pos.get(k), x = offX + (C[i][0] + c.pts[j][0]) * s, y = offY + (C[i][1] + c.pts[j][1]) * s;
+    p.s = s; p.x = x - s / 2; p.y = y - s * 0.45;
+  }));
 }
 // Nudge portraits that sit on a line between two others a little aside (and away from each other),
 // so lines never run through someone else. Each portrait stays close to its own place in the grid.

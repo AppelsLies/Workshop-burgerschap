@@ -4,7 +4,7 @@
 
 const GROUP_COLORS = ["#E07A5F", "#3D8B8A", "#E9B44C", "#7B6BB0", "#5A9E5B", "#D96C9B", "#4F7CB8", "#B5813B"];
 const A1_TEXT = {
-  title: "Somewhere in this room, portrait-relatives are to be found.",
+  title: "Somewhere in this room, connections are to be found.",
   body: "Search for them. Take a moment together and choose a name that holds all of you.",
   done: "You found each other.",
   doneBody: "Look closely at your portraits. What do you share? What surprises you? Give your group a name that holds all of you.",
@@ -53,16 +53,16 @@ function renderSearchPhone() {
       stopSound();
       // by sight: tap an empty circle for every group mate you find; the portraits appear when the group is complete
       const taps = Math.min(others.length, (g.taps && g.taps[myId]) || 0);
-      h += `<p class="a1-switched">${g.visual && !S.allVisual ? "Your group decided to find each other by sight." : "Everyone searches by sight now."} Look for this sign in others!</p>
+      h += `<p class="a1-switched">${g.visual && !S.allVisual ? "Your group decided to find each other by sight." : "Everyone searches by sight now."}<br>Look for this sign in others!</p>
         <div class="a1-beacon" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true" style="color:#fff">${signShape(gi % 8, 12, 12, 7)}</svg></div>
-        <p class="ph-text" style="text-align:center">Found someone? Tap a circle.</p>
+        <p class="ph-text" style="text-align:center">Found someone?<br>Tap a circle.</p>
         <div class="a1-collection">${others.map((_, i) => `<button class="a1-circle ${i < taps ? "on" : ""}" ${i < taps ? "disabled" : ""} aria-label="${i < taps ? "Found" : "Tap when you found someone"}"></button>`).join("")}</div>`;
     } else {
       h += `<div class="a1-collection">${found.map(id => `<figure class="pop">${portrait(id)}</figure>`).join("")}${missing.map(() => `<figure class="ghost"><span></span></figure>`).join("")}</div>`;
       if (proposal) h += `<div class="a1-proposal"><p><b>One of yours cannot hear!</b></p><div class="ph-actions"><button class="btn primary" id="aYes">Let's search by sight</button><button class="btn" id="aNo">Try a bit longer</button></div></div>`;
       h += `<div class="bubble-wrap" aria-hidden="true"><div class="bubble" id="aBubble"></div></div>`;
-      if (!sound.on && sound.check !== "failed") h += `<div class="a1-check"><p><b>Before you start</b></p><p>Your phone will ask to use the microphone. Turn the volume up, and switch off silent mode. Your phone then first listens to itself for a moment, to check that it works.</p></div>
-        <div class="ph-actions"><button class="btn primary" id="aListen">Check my phone and start</button></div>`;
+      // the facilitator explains the microphone, volume and silent mode out loud; the phone only starts
+      if (!sound.on && sound.check !== "failed") h += `<div class="ph-actions"><button class="btn primary" id="aListen">Start</button></div>`;
       if (sound.check === "failed") h += `<div class="a1-check bad"><p><b>We couldn't hear your phone.</b></p><p>Is the volume up and silent mode off? Then try again. Or ask your group to search by sight.</p></div>
         <div class="ph-actions"><button class="btn primary" id="aListen">Try again</button></div>`;
       if (sound.on && sound.check === "checking") h += `<p class="a1-switched" id="aHint">Listening to itself…</p>`;
@@ -223,17 +223,14 @@ function visibleLinks() {
   const out = [], seen = new Set();
   const add = (a, b, cls) => { const k = a < b ? a + "|" + b : b + "|" + a; if (seen.has(k) || !S.live.has(a) || !S.live.has(b)) return; seen.add(k); out.push([a, b, cls]); };
   // only when the portraits stand together: across sorted columns the lines would only confuse
-  if (S.mode !== "together") return out;
-  // while the code is lifted, those who carry the same named sign are linked straight away
-  if (S.phase === "lifted" && !S.screenLinks) { for (const [a, b] of signLinks()) add(a, b, "link sign"); return out; }
-  if (!(S.phase === "search" || S.phase === "lobby" || S.phase === "closing" || S.phase === "lifted")) return out;
+  // during the search the lines are always there; afterwards the facilitator shows or hides them
+  if (S.mode !== "together" || (S.phase !== "search" && !S.screenLinks)) return out;
   // a group that has found each other is connected all round, not only along the taps
   for (const g of S.groups || []) {
     const pairs = g.complete ? g.members.flatMap((a, i) => g.members.slice(i + 1).map(b => [a, b])) : g.found;
     for (const [a, b] of pairs) add(a, b, S.phase === "search" ? "link" : "link soft");
   }
   for (const h of S.history || []) if (h.found) add(h.a, h.b, S.phase === "search" ? "link old" : "link soft");
-  for (const [a, b] of signLinks()) add(a, b, "link soft");
   return out;
 }
 // pairs who carry the same sign in a category whose sign and category both got a name; a category
@@ -277,12 +274,9 @@ function renderGroupLabels() {
     const els = g.members.map(id => cards.get("live-" + id)).filter(Boolean);
     if (!els.length) continue;
     if (g.complete) {
-      // a group can run over two rows: put its name under the row that holds most of its members
-      const rows = new Map();
-      for (const el of els) { const p = el._pos; if (!p) continue; const k = Math.round(p.y); (rows.get(k) || rows.set(k, []).get(k)).push(p); }
-      const row = [...rows.values()].sort((a, b) => b.length - a.length)[0] || [];
+      // the group stands together as a patch: its name goes under the patch
       let x0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const p of row) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.s); y1 = Math.max(y1, p.y + p.s * 0.8); }
+      for (const p of els.map(el => el._pos).filter(Boolean)) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x + p.s); y1 = Math.max(y1, p.y + p.s * 0.8); }
       const lab = document.createElement("div");
       lab.className = "a1-label" + (g.name ? " named" : "");
       lab.textContent = g.name || g.placeholder;
@@ -308,9 +302,14 @@ function a1Banner() {
 
 /* ---------- facilitator commands (screen toolbar and the /host remote) ---------- */
 function hostCmd(cmd, extra = {}) { if (!send({ t: "host", cmd, pin: hostPin, ...extra })) renderHostTools("No connection right now."); }
+const linksBtn = () => `<button class="btn" id="hLinks" aria-pressed="${S.screenLinks}">${S.screenLinks ? "Hide our connections" : "Show our connections"}</button>`;
 function hostPhaseButtons() {
+  if (S.phase !== "search") return hostPhaseButtonsPart() + linksBtn();
+  return hostPhaseButtonsPart();
+}
+function hostPhaseButtonsPart() {
   if (S.phase === "search") return `<button class="btn primary" id="hNewRound">New round</button><button class="btn ghost" id="hVisual" aria-pressed="${S.allVisual}">Everyone by sight</button><button class="btn ghost" id="hEnd">Back to all portraits</button>`;
-  if (S.phase === "lifted") return `<button class="btn" id="hLinks" aria-pressed="${S.screenLinks}">${S.screenLinks ? "Hide our connections" : "Show our connections"}</button><button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button><button class="btn ghost" id="hClose">Close the workshop</button>`;
+  if (S.phase === "lifted") return `<button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button><button class="btn ghost" id="hClose">Close the workshop</button>`;
   if (S.phase === "closing") return `<button class="btn ghost" id="hUnclose">Back to all portraits</button>`;
   return `<button class="btn primary" id="hStart">${S.round ? "Find each other again" : "Find each other"}</button><button class="btn" id="hLift">Lift the code</button><button class="btn ghost" id="hClose">Close the workshop</button>`;
 }
@@ -323,11 +322,12 @@ function hostPhaseRow() {
   const b = (id, label, key, cur) => `<button class="btn" id="${id}" ${cur ? 'aria-current="step" disabled' : can[key] ? "" : "disabled"}>${label}</button>`;
   return b("hStart", S.round ? "Find each other again" : "Find each other", "search", ph === "search")
     + b("hLift", "Lift the code", "lift", ph === "lifted")
-    + b("hClose", "Close the workshop", "close", ph === "closing");
+    + b("hClose", "Close the workshop", "close", ph === "closing")
+    + (ph !== "search" && ((S.history || []).some(h => h.found) || (S.groups || []).some(g => g.found.length)) ? `<span class="sep"></span>${linksBtn()}` : "");
 }
 function hostSubRow() {
   if (S.phase === "search") return `<button class="btn primary" id="hNewRound">New round</button><button class="btn ghost" id="hVisual" aria-pressed="${S.allVisual}">Everyone by sight</button><button class="btn ghost" id="hEnd">Back to all portraits</button>`;
-  if (S.phase === "lifted") return `<button class="btn" id="hLinks" aria-pressed="${S.screenLinks}">${S.screenLinks ? "Hide our connections" : "Show our connections"}</button><button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button>`;
+  if (S.phase === "lifted") return `<button class="btn ghost" id="hFree">Free all roles</button><button class="btn ghost" id="hUnlift">Back to all portraits</button>`;
   if (S.phase === "closing") return `<button class="btn ghost" id="hUnclose">Back to all portraits</button><button class="btn" id="hPrinter" aria-pressed="${!!PR.dev}">${PR.dev ? "Printer connected" : "Connect the printer"}</button>${PR.dev || (S.prints || []).length ? `<span class="host-note">${esc(printerLine())}</span>` : ""}`;
   return "";
 }
@@ -403,7 +403,7 @@ function renderClosingPhone() {
     <h2 style="font-size:34px">Thank you</h2>
     <p class="ph-text" style="font-size:18px">for re-imagining the other at the table.</p>
     <div class="ph-portrait">${portraitSVG({ ...p, seed: hashStr(myId) }, identity, { label: "Your portrait" })}</div>
-    <div class="ph-actions"><button class="btn primary" id="cPrint">Print my data portrait</button></div>
+    <div class="ph-actions"><button class="btn primary" id="cPrint">Let me take my insights home</button></div>
     <div class="host-card"><b>Stay in touch</b>`;
   if (closing.email) h += `<p class="ph-text">We will let you know at <b>${esc(closing.email)}</b> when this project takes its next steps.</p><div class="ph-actions"><button class="btn ghost" id="cRemove">Remove my address</button></div>`;
   else h += `<p class="ph-text">Would you like to hear when this project takes its next steps? Leave your email address.</p>

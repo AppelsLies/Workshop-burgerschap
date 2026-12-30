@@ -99,7 +99,17 @@ function liftCode(ids) {
   }
   const cats = chosen.sort((a, b) => a.order - b.order).map(c => ({ layer: c.layer, codes: c.codes }));
   const codes = Object.fromEntries(ids.map(id => [id, []]));
-  cats.forEach((c, ci) => shuffled(ids).forEach((id, i) => { codes[id][ci] = i % c.codes.length; }));
+  // the groups within a category differ in size, but nobody ever carries a sign alone
+  cats.forEach((c, ci) => {
+    const k = c.codes.length, sizes = Array(k).fill(Math.min(2, Math.floor(ids.length / k)));
+    const w = sizes.map(() => Math.random() + 0.3), t = w.reduce((a, b) => a + b, 0);
+    for (let left = ids.length - sizes.reduce((a, b) => a + b, 0); left > 0; left--) {
+      let r = Math.random() * t, j = 0; while (r > w[j]) r -= w[j++];
+      sizes[Math.min(j, k - 1)]++;
+    }
+    const order = shuffled(ids); let at = 0;
+    sizes.forEach((n, j) => { for (let q = 0; q < n; q++) codes[order[at++]][ci] = j; });
+  });
   return { cats, codes, labels: { cats: cats.map(() => ""), codes: cats.map(c => c.codes.map(() => "")) }, roles: { key: null, sort: null, label: null }, req: {}, view: { mode: "together", cat: 0, filter: null } };
 }
 
@@ -308,15 +318,15 @@ export class Workshop extends DurableObject {
         this.startRound(); return done("Round " + s.round + " has started.");
       }
       if (m.cmd === "all-visual") { s.allVisual = !s.allVisual; return done(s.allVisual ? "Everyone searches by sight now." : "Groups choose for themselves again."); }
-      if (m.cmd === "end-search") { s.phase = "lobby"; return done("Back to all portraits."); }
+      if (m.cmd === "end-search") { s.phase = "lobby"; s.screen.links = true; return done("Back to all portraits."); }
       if (m.cmd === "lift") {
         const ids = Object.keys(s.participants);
         if (ids.length < 2) return reply({ t: "host", ok: false, keep: true, message: "At least two portraits are needed." });
-        s.phase = "lifted"; s.a3 = liftCode(ids); return done();
+        s.phase = "lifted"; s.a3 = liftCode(ids); s.screen.links = false; return done();
       }
-      if (m.cmd === "unlift") { s.phase = "lobby"; s.screen.links = false; return done(); }
+      if (m.cmd === "unlift") { s.phase = "lobby"; return done(); }
       if (m.cmd === "links") { s.screen.links = !s.screen.links; return done(); }
-      if (m.cmd === "close") { s.phase = "closing"; return done(); }
+      if (m.cmd === "close") { s.phase = "closing"; s.screen.links = true; return done(); }
       if (m.cmd === "unclose") { s.phase = "lobby"; return done(); }
       if (m.cmd === "print-test") { s.prints.push({ id: "test", at: Date.now(), done: false }); return done(); }
       if (m.cmd === "print-pause") { s.printer = { ...(s.printer || {}), paused: !!m.on }; return done(); }
