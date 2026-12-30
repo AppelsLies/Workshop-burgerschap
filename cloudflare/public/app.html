@@ -2966,7 +2966,12 @@ function buildToolbar() {
   };
   document.addEventListener("fullscreenchange", () => { document.getElementById("bFull").setAttribute("aria-pressed", !!document.fullscreenElement); document.getElementById("bFull").textContent = document.fullscreenElement ? "Exit full screen" : "Full screen"; setTimeout(layoutScreen, 120); });
   document.getElementById("bKey").onclick = () => { S.key = !S.key; updateToolbar(); renderKey(); };
-  document.getElementById("cbEx").onchange = (ev) => { S.showEx = ev.target.checked; S.selected = null; renderScreen(); };
+  document.getElementById("cbEx").onchange = (ev) => {
+    S.showEx = ev.target.checked; S.selected = null;
+    // the facilitator's switch lets the examples take part in every activity, as if they had a phone
+    if (host) hostCmd("examples", { on: ev.target.checked, list: EXAMPLES.map(e => ({ name: e.name, answers: e.answers })) });
+    renderScreen();
+  };
   addEventListener("resize", () => { if (!document.getElementById("v-screen").hidden) layoutScreen(); });
   // the toolbar grows a row when the facilitator logs in or a part of the workshop starts: make room
   let lastH = 0;
@@ -2989,7 +2994,8 @@ function updateToolbar() {
   document.getElementById("bLift").textContent = S.lifted ? "Restore the code" : "Lift the code";
   document.getElementById("bKey").setAttribute("aria-pressed", S.key);
   document.getElementById("bKey").disabled = S.lifted;
-  document.getElementById("cbEx").parentElement.hidden = S.phase && S.phase !== "lobby";
+  document.getElementById("cbEx").parentElement.hidden = !host && S.phase && S.phase !== "lobby";
+  if (host) { document.getElementById("cbEx").checked = !!S.examples; S.showEx = !!S.examples; }
   document.getElementById("bKey").hidden = S.phase === "lifted";
   renderHostTools();
 }
@@ -3027,7 +3033,8 @@ function askClear() {
 function visible() {
   const list = [];
   for (const [k, p] of S.live) list.push({ key: "live-" + k, seed: hashStr(k), ...p, answers: S.phase === "lifted" ? liftedAnswers(k) : p.answers });
-  if (S.showEx && S.phase === "lobby") list.push(...EXAMPLES.slice(0, Math.max(0, EXAMPLES.length - S.live.size)));
+  // the facilitator can let the examples take part (they then come from the server); otherwise they only fill the lobby
+  if (S.showEx && !S.examples && S.phase === "lobby") list.push(...EXAMPLES.slice(0, Math.max(0, EXAMPLES.length - S.live.size)));
   return list;
 }
 function renderScreen() {
@@ -3087,8 +3094,8 @@ function renderScreen() {
   const jp = document.getElementById("joinPanel");
   if (S.screenQr !== S._qrShown) { S._qrShown = S.screenQr; jp.hidden = !S.screenQr; document.getElementById("bJoin").setAttribute("aria-pressed", S.screenQr); if (S.screenQr) drawQR("qrScreen", Math.max(180, Math.min(300, Math.floor(innerHeight * 0.34)))); }
   for (const [k, el] of cards) el.classList.toggle("late", (S.late || []).includes(k.replace("live-", "")));
-  const nLive = S.live.size;
-  const nEx = S.showEx && S.phase === "lobby" ? Math.max(0, EXAMPLES.length - nLive) : 0;
+  const nServerEx = [...S.live.keys()].filter(k => k.startsWith("example-")).length, nLive = S.live.size - nServerEx;
+  const nEx = nServerEx || (S.showEx && !S.examples && S.phase === "lobby" ? Math.max(0, EXAMPLES.length - nLive) : 0);
   document.getElementById("count").textContent = `${nLive} shared` + (nEx ? ` + ${nEx} examples` : "");
   document.getElementById("emptyState").hidden = items.length > 0;
   layoutScreen(); renderBanner(); renderKey();
@@ -3150,7 +3157,9 @@ function layoutClusters(items) {
   const keys = items.map(p => p.key), has = new Set(keys), taken = new Set(), out = [];
   const take = (ks, shape) => { ks = ks.filter(k => has.has(k) && !taken.has(k)); if (ks.length < 2) return; ks.forEach(k => taken.add(k)); out.push({ keys: ks, shape }); };
   if (S.phase === "lifted" && S.a3) {
+    // the category the group is naming right now; before anyone types, the last one that has a name
     let L = -1; S.a3.cats.forEach((_, ci) => { if (S.a3.labels.cats[ci]) L = ci; });
+    if (S.a3.focus != null && S.a3.cats[S.a3.focus]) L = S.a3.focus;
     if (L < 0) return null;
     const by = new Map();
     for (const k of keys) { const c = S.a3.codes[k.slice(5)]; if (!c) continue; (by.get(c[L]) || by.set(c[L], []).get(c[L])).push(k); }
@@ -3367,7 +3376,7 @@ function connect() {
       for (const [id, p] of Object.entries(d.participants || {})) { const v = validPortrait(p); if (v) m.set(id, v); }
       S.live = m; hasPin = !!d.hasPin; onlineIds = new Set(d.online || []);
       const before = myGroup && S.groups ? JSON.stringify((myGroup() || {}).members || []) : "";
-      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null, prints: d.prints || [], printer: d.printer || {}, pastGroups: d.pastGroups || [], screenLinks: !!(d.screen && d.screen.links), contactCount: d.contactCount || 0, printCount: d.printCount || 0 });
+      Object.assign(S, { phase: d.phase || "lobby", round: d.round || 0, groups: d.groups || [], history: d.history || [], screenQr: !!(d.screen && d.screen.qr), allVisual: !!d.allVisual, foundDb: d.foundDb || 30, late: d.late || [], a3: d.a3 || null, prints: d.prints || [], printer: d.printer || {}, examples: !!d.examples, pastGroups: d.pastGroups || [], screenLinks: !!(d.screen && d.screen.links), contactCount: d.contactCount || 0, printCount: d.printCount || 0 });
       applyA3View();
       if (before !== JSON.stringify((myGroup() || {}).members || [])) retune();
       const mine = m.has(myId);

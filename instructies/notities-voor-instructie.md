@@ -27,3 +27,4 @@ Things the facilitator says out loud instead of showing them on the phones. Coll
 - Shared screen in Chrome or Edge (Windows laptop): needed for the Bluetooth printer.
 - Connect the printer under *Close the workshop*, via *Connect the printer*. Remove the printer from your phone's Bluetooth first.
 - Manage the queue on your phone at /host: pause, resume, skip, test ticket.
+- To try things out alone: as facilitator, tick *Example portraits* on the shared screen. The examples then take part in every activity (up to 18 portraits in all) and count as found right away; a group is complete once its real members have found each other.

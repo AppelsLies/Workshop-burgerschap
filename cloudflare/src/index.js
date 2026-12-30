@@ -70,13 +70,20 @@ function makeGroups(ids, people, seenPairs) {
 }
 const groupOf = (s, id) => (s.groups || []).find(g => g.members.includes(id));
 // a group is complete when its found-links connect all members
+// example portraits (for trying the workshop out) have no phone: they count as found from the start,
+// and a group is complete once its real members have found each other
+const isExample = (id) => id.startsWith("example-");
 function complete(g) {
-  if (g.members.length < 2) return true;
-  const adj = new Map(g.members.map(m => [m, []]));
+  const real = g.members.filter(m => !isExample(m));
+  if (real.length < 2) return true;
+  const adj = new Map(real.map(m => [m, []]));
   for (const [a, b] of g.found) { adj.get(a)?.push(b); adj.get(b)?.push(a); }
-  const seen = new Set([g.members[0]]), q = [g.members[0]];
+  const seen = new Set([real[0]]), q = [real[0]];
   while (q.length) for (const n of adj.get(q.shift()) || []) if (!seen.has(n)) { seen.add(n); q.push(n); }
-  return g.members.every(m => seen.has(m));
+  return real.every(m => seen.has(m));
+}
+function exampleLinks(g) {
+  for (const a of g.members) for (const b of g.members) if (a < b && (isExample(a) || isExample(b)) && !g.found.some(([x, y]) => pairKey(x, y) === pairKey(a, b))) g.found.push([a, b]);
 }
 
 // ---- activity 3: the code is lifted ----
@@ -136,7 +143,7 @@ export class Workshop extends DurableObject {
       contactCount: Object.keys(s.contacts).length, printCount: s.prints.length,
       // the print queue holds only who asked and when; the print station draws the ticket itself
       prints: s.prints.filter(p => !p.done).map(p => ({ id: p.id, at: p.at })),
-      printer: s.printer || { paused: false, connected: false },
+      printer: s.printer || { paused: false, connected: false }, examples: !!s.examples,
       pastGroups: s.pastGroups || [],
     };
   }
@@ -150,6 +157,7 @@ export class Workshop extends DurableObject {
     if (s.phase !== "search" || groupOf(s, id) || !s.groups.length) return;
     const g = s.groups.slice().sort((a, b) => a.members.length - b.members.length)[0];
     g.members.push(id); if (!s.late.includes(id)) s.late.push(id);
+    exampleLinks(g);
   }
   startRound() {
     const s = this.state;
@@ -161,6 +169,7 @@ export class Workshop extends DurableObject {
     const ids = Object.keys(s.participants);
     s.round += 1; s.phase = "search"; s.allVisual = false; s.late = [];
     s.groups = ids.length ? makeGroups(ids, s.participants, seen) : [];
+    s.groups.forEach(exampleLinks);
   }
   async fetch() {
     await this.load();
@@ -293,10 +302,12 @@ export class Workshop extends DurableObject {
         if (a3.roles.key === me && "filter" in m) a3.view.filter = m.filter && Number.isInteger(m.filter.cat) && Number.isInteger(m.filter.code) ? { cat: m.filter.cat, code: m.filter.code } : null;
         await this.save(); this.broadcast(); return;
       }
+      if (m.t === "a3-focus" && me && a3.roles.label === me && a3.cats[m.cat | 0]) { a3.focus = m.cat | 0; this.broadcast(); return; }
       if (m.t === "label" && me && a3.roles.label === me) {
         const text = String(m.text || "").replace(/[<>&"]/g, "").trim().slice(0, 40), c = m.cat | 0;
         if (c < 0 || c > 3) return;
         if (m.code == null || m.code < 0) a3.labels.cats[c] = text; else if (a3.labels.codes[c] && m.code < a3.labels.codes[c].length) a3.labels.codes[c][m.code] = text;
+        a3.focus = c;
         await this.save(); this.broadcast(); return;
       }
     }
@@ -328,6 +339,25 @@ export class Workshop extends DurableObject {
       if (m.cmd === "links") { s.screen.links = !s.screen.links; return done(); }
       if (m.cmd === "close") { s.phase = "closing"; s.screen.links = true; return done(); }
       if (m.cmd === "unclose") { s.phase = "lobby"; return done(); }
+      if (m.cmd === "a3-focus" && s.a3 && s.a3.cats[m.cat | 0]) { s.a3.focus = m.cat | 0; this.broadcast(); return; }
+      // example portraits join as participants without a phone, up to 18 portraits in all
+      if (m.cmd === "examples") {
+        for (const id of Object.keys(s.participants)) if (isExample(id)) delete s.participants[id];
+        if (m.on && Array.isArray(m.list)) {
+          const real = Object.keys(s.participants).length;
+          m.list.slice(0, Math.max(0, 18 - real)).forEach((e, i) => {
+            const ok = Array.isArray(e.answers) && e.answers.length === OPTION_COUNTS.length && e.answers.every((x, k) => Number.isInteger(x) && x >= 0 && x < OPTION_COUNTS[k]);
+            if (ok && cleanName(e.name)) s.participants["example-" + String(i).padStart(2, "0")] = { name: cleanName(e.name), answers: e.answers, at: Date.now(), example: true };
+          });
+          if (s.phase === "search") for (const id of Object.keys(s.participants)) if (isExample(id) && !groupOf(s, id) && s.groups.length) {
+            const g = s.groups.slice().sort((a, b) => a.members.length - b.members.length)[0]; g.members.push(id); exampleLinks(g);
+          }
+          if (s.phase === "lifted" && s.a3) for (const id of Object.keys(s.participants)) if (isExample(id) && !s.a3.codes[id]) s.a3.codes[id] = s.a3.cats.map(c => Math.floor(Math.random() * c.codes.length));
+        }
+        s.examples = !!m.on;
+        for (const g of s.groups) { g.members = g.members.filter(id => s.participants[id]); g.found = g.found.filter(([a, b]) => s.participants[a] && s.participants[b]); }
+        return done();
+      }
       if (m.cmd === "print-test") { s.prints.push({ id: "test", at: Date.now(), done: false }); return done(); }
       if (m.cmd === "print-pause") { s.printer = { ...(s.printer || {}), paused: !!m.on }; return done(); }
       if (m.cmd === "printer-status") {
@@ -345,6 +375,7 @@ export class Workshop extends DurableObject {
       if (m.cmd === "label" && s.a3) {
         const text = String(m.text || "").replace(/[<>&"]/g, "").trim().slice(0, 40), c = m.cat | 0;
         if (m.code == null || m.code < 0) s.a3.labels.cats[c] = text; else if (s.a3.labels.codes[c]) s.a3.labels.codes[c][m.code] = text;
+        if (s.a3.cats[c]) s.a3.focus = c;
         return done();
       }
       if (m.cmd === "free-roles" && s.a3) { s.a3.roles = { key: null, sort: null, label: null }; s.a3.req = {}; return done(); }

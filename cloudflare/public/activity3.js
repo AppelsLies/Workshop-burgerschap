@@ -85,7 +85,7 @@ function renderLiftedPhone() {
 
   const typing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.lcat != null
     ? { cat: document.activeElement.dataset.lcat, code: document.activeElement.dataset.lcode, value: document.activeElement.value } : null;
-  phone.innerHTML = h;
+  phone.innerHTML = h + whereBtn();
   if (typing) { const sel = `[data-lcat="${typing.cat}"]` + (typing.code != null ? `[data-lcode="${typing.code}"]` : ":not([data-lcode])"); const i = phone.querySelector(sel); if (i) { i.value = typing.value; i.focus(); } }
 
   phone.querySelectorAll("[data-claim]").forEach(b => b.onclick = () => send({ t: "role-claim", id: myId, role: b.dataset.claim }));
@@ -100,6 +100,7 @@ function renderLiftedPhone() {
   phone.querySelectorAll("[data-lcat]").forEach(i => {
     const save = () => send({ t: "label", id: myId, cat: +i.dataset.lcat, code: i.dataset.lcode != null ? +i.dataset.lcode : -1, text: i.value });
     i.onchange = save; i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); i.blur(); } };
+    i.onfocus = () => send({ t: "a3-focus", id: myId, cat: +i.dataset.lcat });
   });
   // when I asked for a role and the holder does not answer (20 s) or asked for a moment (30 s), take it over
   clearTimeout(a3Timer);
@@ -138,6 +139,7 @@ function renderKeyLifted() {
       const save = () => hostCmd("label", { cat: +i.dataset.hcat, code: i.dataset.hcode != null ? +i.dataset.hcode : -1, text: i.value });
       i.onchange = save; i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); save(); i.blur(); } };
       i.onclick = (e) => e.stopPropagation();
+      i.onfocus = () => hostCmd("a3-focus", { cat: +i.dataset.hcat });
     });
   }
 }

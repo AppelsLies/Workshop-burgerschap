@@ -21,6 +21,9 @@ function componentOf(g, id) {
   return seen;
 }
 const searchByAll = (g) => S.allVisual || g.visual;
+// at the bottom of the phone in every activity: find yourself on the shared screen (your portrait flashes yellow)
+const whereBtn = () => `<div class="ph-actions ph-where"><button class="btn ghost" data-where>Where am I?</button></div>`;
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-where]")) { if (!send({ t: "ping", id: myId })) msg("No connection right now. Try again in a moment."); } });
 
 /* ---------- the phone ---------- */
 let a1Dismissed = null;   // a visual-search proposal this phone said "keep listening" to
@@ -71,6 +74,7 @@ function renderSearchPhone() {
       h += `<div class="ph-actions"><button class="btn ghost" id="aPropose" ${waiting ? "disabled" : ""}>${waiting ? "Waiting for your group to agree…" : "My phone is a bit confused. Let's search by sight."}</button></div>`;
     }
   }
+  h += whereBtn();
   // keep what someone is typing when the screen refreshes
   const typing = document.activeElement && document.activeElement.id === "aName" ? document.activeElement.value : null;
   phone.innerHTML = h;
@@ -294,7 +298,7 @@ function renderGroupLabels() {
 function a1Banner() {
   const b = document.getElementById("a1Banner"); if (!b) return;
   if (S.phase === "lifted") { b.innerHTML = `<strong>${A3_TEXT.title}</strong><span>${A3_TEXT.body}</span>`; b.hidden = false; return; }
-  if (S.phase === "closing") { b.innerHTML = `<strong>Thank you for re-imagining the other at the table.</strong><span>Every line is a moment where you found each other.<br>Think of the possibilities for connection!</span>`; b.hidden = false; return; }
+  if (S.phase === "closing") { b.innerHTML = `<strong>Thank you for re-imagining the other at the table.</strong><span>Every line is a moment where you found each other.<br>Think of all the possibilities for connection!</span>`; b.hidden = false; return; }
   if (S.phase !== "search") { b.hidden = true; return; }
   b.innerHTML = `<strong>${A1_TEXT.title}</strong><span>${A1_TEXT.body}</span>`;
   b.hidden = false;
@@ -412,7 +416,7 @@ function renderClosingPhone() {
       <p class="ph-text" style="font-size:13px">We only use it to tell you about this project. You can remove it here at any time.</p>`;
   h += `</div><div id="pMsg">${closing.note ? `<div class="status">${esc(closing.note)}</div>` : ""}</div>`;
   const typing = document.activeElement && document.activeElement.id === "cEmail" ? document.activeElement.value : null;
-  phone.innerHTML = h;
+  phone.innerHTML = h + whereBtn();
   if (typing != null && document.getElementById("cEmail")) { const i = document.getElementById("cEmail"); i.value = typing; i.focus(); }
   const on = (id, f) => { const el = document.getElementById(id); if (el) el.onclick = f; };
   on("cPrint", () => send({ t: "print", id: myId }));
