@@ -153,10 +153,12 @@ input[type="text"], input[type="email"], input[type="password"], input:not([type
 .a3-opt svg { width: 64px; height: 64px; flex: none; }
 #links .link.sign { stroke: #8F8A82; stroke-width: 2; opacity: .6; }
 #links .link.soft { stroke: #8F8A82; stroke-width: 1.4; opacity: .34; }
+#links .link.soft.within { opacity: .6; stroke-width: 2; }
+#links .link.soft.between { opacity: .2; }
 #links .link.soft.w2 { stroke-width: 2.4; opacity: .5; }
 #links .link.soft.w3 { stroke-width: 3.4; opacity: .62; }
 #links .link.old { stroke-width: 1.8; opacity: .72; stroke-dasharray: 2 6; }
-.a1-label { position: absolute; transform: translateX(-50%); font-family: var(--font-body); font-style: italic; font-size: 15px; color: var(--muted); white-space: nowrap; pointer-events: none; }
+.a1-label { position: absolute; transform: translateX(-50%); font-family: var(--font-body); font-style: italic; font-size: 15px; color: var(--muted); white-space: nowrap; pointer-events: none; z-index: 2; background: rgba(248, 245, 239, .88); padding: 1px 8px; border-radius: 8px; }
 .a1-label.named { font-family: var(--font-display); font-style: normal; font-weight: 700; font-size: 19px; color: var(--fg); }
 .a1-here { position: absolute; transform: translateX(-50%); font-family: Oswald, "Arial Narrow", sans-serif; text-transform: uppercase; letter-spacing: .04em; font-size: 18px; color: var(--fg); background: #F7E27A; padding: 2px 10px; border-radius: 10px; pointer-events: none; animation: hereBob 1.4s ease-in-out infinite; }
 @keyframes hereBob { 0%,100% { margin-top: 0; } 50% { margin-top: -6px; } }
@@ -3144,7 +3146,12 @@ function layoutScreen() {
     });
   }
   // who belongs together stands together; otherwise the grid stays, and portraits only step aside from lines
-  if (S.mode === "together") { const cl = layoutClusters(items); if (cl) packClusters(pos, cl, W, H); else relaxAroundLinks(pos, R); }
+  S.clusterOf = new Map();
+  if (S.mode === "together") {
+    const cl = layoutClusters(items);
+    if (cl) { packClusters(pos, cl, W, H); if (cl.ties) cl.forEach((c, i) => c.keys.forEach(k => S.clusterOf.set(k, i))); }
+    else relaxAroundLinks(pos, R);
+  }
   for (const [k, el] of cards) { const p = pos.get(k); if (!p) continue; p.y += topPad; el.style.width = (p.s * pad) + "px"; el.style.transform = `translate(${p.x + p.s * (1 - pad) / 2}px, ${p.y}px)`; el._pos = p; }
   drawThreads(); drawLinks(); renderGroupLabels();
 }
@@ -3170,24 +3177,33 @@ function layoutClusters(items) {
     const links = visibleLinks(); if (!links.length) return null;
     const adj = new Map(keys.map(k => [k, new Map()]));
     for (const [a, b] of links) { const A = adj.get("live-" + a), B = adj.get("live-" + b); if (!A || !B) continue; A.set("live-" + b, (A.get("live-" + b) || 0) + 1); B.set("live-" + a, (B.get("live-" + a) || 0) + 1); }
-    const seen = new Set();
-    for (const k of keys) {
-      if (seen.has(k)) continue;
-      const comp = [k]; seen.add(k);
-      for (let q = 0; q < comp.length; q++) for (const j of adj.get(comp[q]).keys()) if (!seen.has(j)) { seen.add(j); comp.push(j); }
-      if (comp.length < 3) { take(comp, "disc"); continue; }
-      // around the circle, strong ties sit side by side
-      const left = new Set(comp), ring = [comp.reduce((a, b) => adj.get(b).size > adj.get(a).size ? b : a)]; left.delete(ring[0]);
-      while (left.size) {
-        const last = ring[ring.length - 1]; let best = null, bw = -1;
-        for (const j of left) { const w = (adj.get(last).get(j) || 0) * 10 + [...adj.get(j).keys()].filter(x => ring.includes(x)).length; if (w > bw) { bw = w; best = j; } }
-        ring.push(best); left.delete(best);
+    // like the crowds of Nicky Case: close-knit groups of people, with lines running between the groups.
+    // The groups are found by moving everyone to the group they share most lines with (modularity, as in
+    // the Louvain method), so those who connect more hang closer together than with the others.
+    const nodes = keys.filter(k => adj.get(k).size), deg = new Map(nodes.map(k => [k, [...adj.get(k).values()].reduce((a, b) => a + b, 0)]));
+    const m2 = [...deg.values()].reduce((a, b) => a + b, 0) || 1, gamma = 1.3;
+    const com = new Map(nodes.map((k, i) => [k, i])), tot = new Map(nodes.map((k, i) => [i, deg.get(k)]));
+    for (let pass = 0, moved = true; moved && pass < 30; pass++) {
+      moved = false;
+      for (const k of nodes) {
+        const c0 = com.get(k), dk = deg.get(k), toC = new Map();
+        for (const [j, w] of adj.get(k)) toC.set(com.get(j), (toC.get(com.get(j)) || 0) + w);
+        tot.set(c0, tot.get(c0) - dk);
+        let best = c0, gain = (toC.get(c0) || 0) - gamma * tot.get(c0) * dk / m2;
+        for (const [c, w] of toC) { const g = w - gamma * tot.get(c) * dk / m2; if (g > gain + 1e-9) { gain = g; best = c; } }
+        tot.set(best, tot.get(best) + dk);
+        if (best !== c0) { com.set(k, best); moved = true; }
       }
-      take(ring, "ring");
     }
+    const groups = new Map();
+    for (const k of nodes) (groups.get(com.get(k)) || groups.set(com.get(k), []).get(com.get(k))).push(k);
+    for (const ks of groups.values()) { if (ks.length > 1) take(ks, "disc"); }
+    // how strongly two groups are tied: the number of lines between them
+    out.pull = (A, B) => { let n = 0; for (const a of A.keys) for (const b of B.keys) n += adj.get(a)?.get(b) || 0; return n; };
   }
   if (!out.length) return null;
   for (const k of keys) if (!taken.has(k)) out.push({ keys: [k], shape: "single" });
+  if (out.pull) { const f = out.pull; out.ties = true; out.forEach(c => c.ties = out.map(d => (c === d ? 0 : f(c, d)))); }
   return out;
 }
 // Lay the clusters out like pebbles: each cluster is a round patch (in units of one portrait), the patches
@@ -3222,10 +3238,16 @@ function packClusters(pos, clusters, W, H) {
   const C = clusters.map((_, i) => cen.get(i));
   for (let it = 0; it < 400; it++) {
     for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
-      const apart = clusters[i].keys.length > 1 && clusters[j].keys.length > 1 ? 0.75 : 0.15;
+      const apart = clusters[i].keys.length > 1 && clusters[j].keys.length > 1 ? (clusters.ties ? 1.5 : 0.75) : (clusters.ties ? 0.5 : 0.15);
       const need = clusters[i].rho + clusters[j].rho + apart;
       const dx = C[i][0] - C[j][0], dy = C[i][1] - C[j][1], d = Math.hypot(dx, dy) || 0.01;
       if (d < need) { const f = (need - d) / 2 / d, wi = clusters[j].rho / (clusters[i].rho + clusters[j].rho); C[i][0] += dx * f * 2 * wi; C[i][1] += dy * f * 2 * wi; C[j][0] -= dx * f * 2 * (1 - wi); C[j][1] -= dy * f * 2 * (1 - wi); }
+    }
+    // groups that share many lines drift towards each other
+    for (let i = 0; i < C.length; i++) if (clusters[i].ties) for (let j = i + 1; j < C.length; j++) {
+      const t = clusters[i].ties[j]; if (!t) continue;
+      const need = clusters[i].rho + clusters[j].rho + 0.75, dx = C[j][0] - C[i][0], dy = C[j][1] - C[i][1], d = Math.hypot(dx, dy) || 0.01;
+      if (d > need) { const f = Math.min(0.08, 0.012 * t) * (d - need) / d; C[i][0] += dx * f; C[i][1] += dy * f; C[j][0] -= dx * f; C[j][1] -= dy * f; }
     }
     for (const c of C) { c[0] -= c[0] * 0.02; c[1] -= c[1] * 0.02 * aspect * aspect; }
   }

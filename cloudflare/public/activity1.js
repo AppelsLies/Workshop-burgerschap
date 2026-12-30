@@ -268,8 +268,38 @@ function paintLinks() {
     l.setAttribute("d", `M${p[0].toFixed(1)} ${p[1].toFixed(1)} L${m1[0].toFixed(1)} ${m1[1].toFixed(1)} L${m2[0].toFixed(1)} ${m2[1].toFixed(1)} L${q[0].toFixed(1)} ${q[1].toFixed(1)}`);
     // pairs who found each other in more than one round get a firmer line
     const times = cls.includes("soft") ? (S.history || []).filter(x => x.found && ((x.a === a && x.b === b) || (x.a === b && x.b === a))).length : 0;
-    l.setAttribute("class", cls + (times >= 3 ? " w3" : times === 2 ? " w2" : "")); svg.appendChild(l);
+    // in the network after the search: lines within a close-knit group firmer, lines between groups fainter
+    const ca = S.clusterOf && S.clusterOf.get("live-" + a), cb = S.clusterOf && S.clusterOf.get("live-" + b);
+    const tie = ca == null || cb == null ? "" : ca === cb ? " within" : " between";
+    l.setAttribute("class", cls + (times >= 3 ? " w3" : times === 2 ? " w2" : "") + (cls.includes("soft") ? tie : "")); svg.appendChild(l);
   }
+}
+// A group's name looks for a free spot: under its patch, above it, or beside it, wherever no line and no
+// other portrait runs through it. Where every spot is taken it stays under the patch; its pale backing
+// keeps it readable over the lines.
+function placeLabelFree(lab, x0, x1, own) {
+  const w = lab.offsetWidth, h = lab.offsetHeight, W = stage.clientWidth, Hs = stage.clientHeight;
+  let y0 = Infinity, y1 = -Infinity;
+  for (const p of own) { y0 = Math.min(y0, p.y + p.s * 0.05); y1 = Math.max(y1, p.y + p.s * 0.8); }
+  // where the portraits are going (they may still be gliding there)
+  const center = (id) => { const el = cards.get("live-" + id), p = el && el._pos; return p ? [p.x + p.s / 2, p.y + p.s * 0.9 * 0.45] : null; };
+  const segs = visibleLinks().map(([a, b]) => [center(a), center(b)]).filter(([p, q]) => p && q);
+  const ownSet = new Set(own);
+  const boxes = [...cards.values()].map(el => el._pos).filter(p => p && !ownSet.has(p)).map(p => [p.x + p.s * 0.1, p.y + p.s * 0.05, p.x + p.s * 0.9, p.y + p.s * 0.85]);
+  const mid = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  // candidates by their centre point: below, above, right, left
+  const spots = [[mid, y1 + 2], [mid, y0 - h - 4], [x1 + w / 2 + 8, cy - h / 2], [x0 - w / 2 - 8, cy - h / 2]];
+  const hits = ([cx, top]) => {
+    const r = [cx - w / 2 - 4, top - 2, cx + w / 2 + 4, top + h + 2];
+    if (r[0] < 0 || r[2] > W || r[1] < 0 || r[3] > Hs) return 1e6;
+    let n = 0;
+    for (const [p, q] of segs) for (let t = 0; t <= 1; t += 0.04) { const x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t; if (x > r[0] && x < r[2] && y > r[1] && y < r[3]) { n++; break; } }
+    for (const b of boxes) if (b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]) n += 3;
+    return n;
+  };
+  let best = spots[0], bh = hits(spots[0]);
+  for (const sp of spots.slice(1)) { if (bh === 0) break; const k = hits(sp); if (k < bh) { best = sp; bh = k; } }
+  lab.style.left = best[0] + "px"; lab.style.top = best[1] + "px";
 }
 function renderGroupLabels() {
   document.querySelectorAll(".a1-label, .a1-here").forEach(e => e.remove());
@@ -286,6 +316,7 @@ function renderGroupLabels() {
       lab.textContent = g.name || g.placeholder;
       lab.style.cssText = `left:${(x0 + x1) / 2}px;top:${y1 + 2}px;`;
       stage.appendChild(lab);
+      placeLabelFree(lab, x0, x1, els.map(el => el._pos).filter(Boolean));
     }
   }
   for (const id of S.late || []) {
